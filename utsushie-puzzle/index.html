@@ -32,12 +32,21 @@ input{width:11em;text-align:center}
 #play{display:flex;flex-direction:column;align-items:center;gap:6px}
 #sampleBox{display:flex;align-items:center;gap:8px}
 #sample{border-radius:8px;cursor:zoom-in}
-#board{border-radius:10px;touch-action:none;cursor:pointer}
+#view{overflow:auto;border-radius:10px;touch-action:none}
+#board{display:block;touch-action:none;cursor:pointer}
+#zoomRow{margin:4px 0}
+#zoomRow button{padding:6px 12px}
 #tools button{width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:#38417a;border:3px solid transparent}
 #tools button.sel{border-color:#ffd84d;background:#566}
 #tools .row{margin:5px 0;gap:6px}
 #overlay{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;flex-direction:column;z-index:5;padding:16px;text-align:center}
 #overlay canvas{max-width:90vw;max-height:60vh;border-radius:12px}
+@media (max-width:759px),(orientation:portrait){
+ #tools button{width:40px;height:40px;border-radius:8px}
+ #tools .row{gap:4px;margin:4px 0}
+ #zoomRow{font-size:13px}
+ #zoomRow button{padding:4px 10px}
+}
 @media (min-width:760px) and (orientation:landscape){
  #play{flex-direction:row;align-items:flex-start;justify-content:center;gap:16px}
  #sampleBox{flex-direction:column}
@@ -61,7 +70,8 @@ input{width:11em;text-align:center}
   </div>
   <div class="card">
     <div id="pickTitle">絵を選ぶのだ</div>
-    <div class="row" id="stages"></div>
+    <div class="row" id="levels"></div>
+    <div id="stages"></div>
     <button class="main" id="start">はじめる</button>
   </div>
   <div class="card" style="font-size:14px;text-align:left">
@@ -69,6 +79,7 @@ input{width:11em;text-align:center}
     形と色を選んで、ボードのマスをタップ（クリック）するのだ。<br>
     同じ形のボタンをもう一度押すと回転するのだ。■は下地で、ほかの形はその上に重ねられるのだ。<br>
     複数人のときは<b>使える色が分かれる</b>ので、声をかけ合うのだ。「👆」は「ここ見て」の合図なのだ。<br>
+    大きな絵は「＋拡大」して、「✋」でボードを動かすのだ。見本も同じ場所が拡大されるのだ。<br>
     パソコン：1〜6で形、Rか右クリックで回転、Eで消しゴム。
   </div>
 </div>
@@ -78,7 +89,8 @@ input{width:11em;text-align:center}
   <div id="members"></div>
   <div id="play">
     <div id="sampleBox"><div>見本<br><small>タップで拡大</small></div><canvas id="sample"></canvas></div>
-    <canvas id="board"></canvas>
+    <div id="boardBox"><div id="view"><canvas id="board"></canvas></div>
+      <div class="row" id="zoomRow"><button id="zoomOut">－ 縮小</button><span id="zoomText"></span><button id="zoomIn">＋ 拡大</button></div></div>
     <div id="tools"><div class="row" id="shapeRow"></div><div class="row" id="colorRow"></div></div>
   </div>
 </div>
@@ -105,10 +117,142 @@ const STAGES=[
  {n:"ロケット",lv:2,mir:1,r:["N N N NsW","NoY N N W","N N NsW W","N N W WoB","N N W W","N NsR W W","N R WqR W","N N NqO OiY"]},
  {n:"ねこ",lv:2,mir:1,r:["G GsO G G","G O O G","G O O O","G O OoK O","G O O OtP","G OqW O OkK","G dO O O","G G dO O"],},
  {n:"りんご",lv:2,mir:1,r:["B B B ByD","B B BlG ByD","B BeR R RtD","BeR RoW R R","R R R R","R R R R","BdR R R R","B BdR R R"],},
- {n:"ひまわり",lv:3,mir:1,r:["B B B BeY Y","B B BeY Y YeO","B BeY Y O O","B Y O O D","B BdY O D D","B B BdY O O","BlG B B BdY G","BaG G B BtG G","B BfG G G G","D D D D D"]},
- {n:"ペンギン",lv:3,mir:1,r:["B B B B BeK","B B B BeK K","B B BeK K KsW","B B K WoK W","B B K W WiO","B BeK K W W","BsK K K W W","B B K W W","B B BdK W W","W W WtO WtO W"].map(s=>s)},
- {n:"夕やけの山",lv:3,r:["P P P P P P P P P P","P P P P P P PeY Y PrY P","P P P P P P Y Y Y P","O O O O O O OdY Y OfY O","O O OsN OaN O O O O O O","O OsN N N OaN O O OsG OaG O","OsN N N N N OaN OsG G G G","N N N N N NsG G G G G","G G G G G G G G G G","B BtW B B B BtW B B B BtW"]},
+ {n:"ひまわり",lv:2,mir:1,r:["B B B BeY Y","B B BeY Y YeO","B BeY Y O O","B Y O O D","B BdY O D D","B B BdY O O","BlG B B BdY G","BaG G B BtG G","B BfG G G G","D D D D D"]},
+ {n:"ペンギン",lv:2,mir:1,r:["B B B B BeK","B B B BeK K","B B BeK K KsW","B B K WoK W","B B K W WiO","B BeK K W W","BsK K K W W","B B K W W","B B BdK W W","W W WtO WtO W"].map(s=>s)},
+ {n:"夕やけの山",lv:2,r:["P P P P P P P P P P","P P P P P P PeY Y PrY P","P P P P P P Y Y Y P","O O O O O O OdY Y OfY O","O O OsN OaN O O O O O O","O OsN N N OaN O O OsG OaG O","OsN N N N N OaN OsG G G G","N N N N N NsG G G G G","G G G G G G G G G G","B BtW B B B BtW B B B BtW"]},
 ];
+
+/* ---------- big pictures, drawn with helpers so every player gets the same one ---------- */
+function canvasOf(n){
+  const cells=Array.from({length:n*n},()=>({b:"",s:"",c:""}));
+  const at=(x,y)=>x>=0&&y>=0&&x<n&&y<n?cells[y*n+x]:null;
+  const R=(x,y,w,h,col)=>{ for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++){ const c=at(i,j); if(c){c.b=col;c.s=c.c="";} } };
+  const P=(x,y,s,col)=>{ const c=at(x,y); if(!c) return; if(c.b===col){c.s=c.c="";} else {c.s=s;c.c=col;} };
+  const dot=(x,y,col)=>P(x,y,"o",col);
+  /* 45-degree hill: the tip is between columns cx-1 and cx */
+  const hill=(cx,top,h,col)=>{ for(let k=0;k<h;k++){ R(cx-k,top+k,2*k,1,col); P(cx-k-1,top+k,"s",col); P(cx+k,top+k,"a",col); } };
+  /* box with cut corners (k=1 gives rounded corners) */
+  const ball=(x,y,w,h,col,k=1)=>{
+    for(let j=0;j<h;j++) for(let i=0;i<w;i++){
+      const dx=Math.min(i,w-1-i), dy=Math.min(j,h-1-j), left=i<w/2, top=j<h/2;
+      if(dx+dy>=k) R(x+i,y+j,1,1,col);
+      else if(dx+dy===k-1) P(x+i,y+j,k===1?(top?(left?"e":"r"):(left?"d":"f")):(top?(left?"s":"a"):(left?"w":"q")),col);
+    }
+  };
+  return {n,cells,R,P,dot,hill,ball};
+}
+function tree(g,cx,y,h){ g.hill(cx,y,h,"G"); g.R(cx-1,y+h,2,2,"D"); }
+function cloud(g,x,y){ g.ball(x+1,y,3,2,"W"); g.ball(x,y+1,6,2,"W"); }
+
+STAGES.push(
+ {n:"お城",lv:3,size:16,draw:g=>{
+   g.R(0,0,16,13,"B"); g.R(0,13,16,3,"G"); cloud(g,0,1); g.ball(12,1,3,3,"Y");
+   g.R(4,7,8,6,"W"); [4,6,9,11].forEach(x=>g.R(x,6,1,1,"W"));
+   g.R(2,6,3,7,"W"); g.R(11,6,3,7,"W"); g.hill(3,4,2,"R"); g.hill(13,4,2,"R");
+   g.R(6,4,4,3,"W"); g.hill(8,1,3,"R"); g.R(8,0,1,1,"Y");
+   g.P(7,5,"o","N"); g.P(8,5,"o","N"); [3,12].forEach(x=>{g.P(x,8,"i","N"); g.R(x,9,1,1,"N");});
+   g.ball(6,9,4,3,"D",2); g.R(6,11,4,2,"D"); g.R(7,13,2,3,"Y"); g.dot(1,14,"P"); g.dot(14,14,"P"); g.dot(3,15,"Y"); g.dot(12,15,"Y");
+ }},
+ {n:"くじら",lv:3,size:16,draw:g=>{
+   g.R(0,0,16,4,"W"); g.R(0,4,16,10,"B"); g.R(0,14,16,2,"Y");
+   g.ball(1,5,11,7,"N",2); g.R(11,7,2,3,"N"); g.ball(12,5,4,3,"N"); g.ball(12,9,4,3,"N");
+   g.R(3,10,7,1,"W"); g.R(4,11,5,1,"W"); g.dot(3,7,"W"); g.R(2,9,2,1,"K");
+   g.R(5,3,1,2,"B"); g.P(4,2,"r","B"); g.P(5,2,"e","B"); g.P(3,2,"e","B"); g.P(6,2,"r","B");
+   [1,2,13].forEach(x=>g.R(x,12,1,2,"G")); g.P(1,11,"e","G"); g.P(2,11,"r","G"); g.P(13,11,"r","G");
+   g.ball(9,13,3,1,"O"); g.P(12,13,"q","O"); g.dot(9,13,"K"); g.dot(5,14,"O"); g.dot(10,15,"R");
+ }},
+ {n:"雪だるま",lv:3,size:16,draw:g=>{
+   g.R(0,0,16,13,"N"); g.R(0,13,16,3,"W");
+   tree(g,3,6,5); tree(g,14,8,3);
+   g.ball(7,3,6,5,"W",2); g.ball(6,8,8,7,"W",2);
+   g.R(7,3,6,1,"K"); g.R(8,0,4,3,"K"); g.R(8,2,4,1,"R"); g.dot(8,4,"K"); g.dot(11,4,"K");
+   g.P(9,5,"i","O"); g.P(10,5,"q","O"); g.R(7,7,6,1,"R"); g.R(11,8,2,2,"R");
+   [9,11,13].forEach(y=>g.dot(9,y,"K"));
+   [[1,1],[4,3],[2,5],[14,2],[15,5],[5,0],[13,0],[0,9]].forEach(([x,y])=>g.dot(x,y,"W"));
+ }},
+ {n:"夜の町",lv:4,size:24,draw:g=>{
+   g.R(0,0,24,24,"N"); g.ball(17,1,5,5,"Y",2); g.ball(19,0,4,4,"N",2);
+   [[1,1],[4,3],[8,1],[11,4],[14,2],[23,6],[2,7],[10,8]].forEach(([x,y])=>g.dot(x,y,"W"));
+   const house=(x,y,w,col)=>{ g.R(x,y,w,19-y,col); for(let j=y+1;j<18;j+=2) for(let i=x+1;i<x+w-1;i+=2) g.R(i,j,1,1,(i+j)%3?"Y":"B"); };
+   house(0,10,5,"K"); house(5,6,7,"D"); house(12,11,5,"K"); house(17,8,7,"D");
+   g.hill(3,7,3,"R"); g.hill(15,8,3,"G"); g.R(8,4,1,2,"K"); g.dot(8,3,"R");
+   g.R(0,19,24,5,"K"); for(let x=1;x<24;x+=4) g.R(x,21,2,1,"Y");
+   g.ball(5,19,8,3,"R"); g.ball(7,17,5,3,"R",2); g.R(8,18,3,1,"B");
+   [6,10].forEach(x=>{ g.ball(x,21,2,2,"W"); g.dot(x,22,"K"); });
+   g.ball(16,22,6,2,"B"); g.dot(17,23,"W"); g.dot(20,23,"W");
+ }},
+ {n:"遊園地",lv:4,size:24,draw:g=>{
+   g.R(0,0,24,19,"B"); g.R(0,19,24,5,"G"); cloud(g,1,1); cloud(g,16,0);
+   /* big wheel */
+   g.ball(1,5,13,13,"W",4); g.ball(2,6,11,11,"B",4);
+   g.R(7,6,1,11,"W"); g.R(2,11,11,1,"W");
+   for(let k=1;k<10;k++){ if(k===5) continue; g.P(2+k,6+k,"o","N"); g.P(12-k,6+k,"o","N"); }
+   [[6,4,"R"],[10,5,"Y"],[13,10,"P"],[10,15,"O"],[6,16,"R"],[2,15,"Y"],[0,10,"P"],[2,5,"O"]].forEach(([x,y,c])=>g.ball(x,y,3,3,c));
+   g.ball(6,10,3,3,"R"); g.hill(7,14,7,"D"); g.hill(7,17,4,"B"); g.R(3,19,8,2,"G");
+   /* tent */
+   g.hill(18,8,5,"R"); g.R(14,13,8,7,"W"); [14,17,20].forEach(x=>g.R(x,13,2,7,"R"));
+   for(let x=13;x<23;x++) g.P(x,13,"k","Y");
+   g.ball(16,16,4,4,"K",2); g.R(16,18,4,2,"K"); g.R(18,6,1,2,"D"); g.P(19,6,"q","Y");
+   /* balloons and path */
+   [[21,3,"P"],[14,3,"O"],[16,5,"Y"]].forEach(([x,y,c])=>{ g.ball(x,y,2,2,c); g.P(x,y+2,"y","K"); });
+   g.R(0,21,24,2,"Y"); for(let x=1;x<24;x+=3){ g.dot(x,23,"P"); g.dot(x+1,20,"W"); }
+ }},
+ {n:"宇宙旅行",lv:4,size:24,draw:g=>{
+   g.R(0,0,24,24,"K");
+   [[1,2],[5,1],[9,3],[13,1],[22,2],[2,11],[11,10],[23,13],[1,18],[9,22],[14,19],[20,22]].forEach(([x,y],i)=>g.dot(x,y,i%3?"W":"Y"));
+   /* ringed planet */
+   g.ball(13,3,9,9,"O",3); g.R(15,5,5,1,"Y"); g.R(13,9,9,1,"R"); g.R(11,7,13,1,"W"); g.P(10,7,"l","W"); g.dot(17,4,"R");
+   /* earth */
+   g.ball(0,15,11,11,"B",4); g.ball(2,17,4,3,"G"); g.ball(6,20,4,3,"G"); g.ball(1,22,3,2,"G"); g.R(5,16,3,1,"W");
+   /* rocket */
+   g.hill(7,3,3,"R"); g.R(5,6,4,7,"W"); g.ball(6,7,2,2,"B");
+   g.P(4,10,"s","R"); g.P(9,10,"a","R"); g.R(4,11,1,2,"R"); g.R(9,11,1,2,"R");
+   g.ball(5,13,4,2,"O"); g.P(6,15,"w","Y"); g.P(7,15,"q","Y");
+   /* flying saucer */
+   g.ball(16,15,4,3,"P",2); g.ball(13,17,10,3,"N"); [14,17,20].forEach(x=>g.dot(x,18,"Y"));
+   g.P(15,20,"s","G"); g.P(20,20,"a","G"); g.dot(17,15,"W");
+ }},
+ {n:"にじの王国",lv:5,size:32,draw:g=>{
+   g.R(0,0,32,22,"B");
+   [["R",0],["O",1],["Y",2],["G",3],["N",4],["B",5]].forEach(([c,k])=>g.ball(3+k,2+k,26-2*k,24-2*k,c,Math.max(2,9-k)));
+   cloud(g,1,4); cloud(g,25,3); g.ball(2,0,4,4,"Y",2);
+   g.hill(6,13,9,"N"); g.hill(27,15,7,"N"); g.hill(6,13,3,"W"); g.hill(27,15,3,"W");
+   g.R(0,22,32,10,"G");
+   /* castle */
+   g.R(11,15,10,8,"W"); g.R(9,13,3,10,"W"); g.R(20,13,3,10,"W"); g.hill(10,10,3,"R"); g.hill(22,10,3,"R");
+   g.R(14,11,4,5,"W"); g.hill(16,7,4,"P"); g.R(16,5,1,2,"D"); g.P(17,5,"q","R");
+   [10,21].forEach(x=>{ g.P(x,15,"i","N"); g.R(x,16,1,1,"N"); }); [13,15,17,19].forEach(x=>{ g.P(x,17,"i","N"); g.dot(x,13+1,"N"); });
+   g.ball(14,19,4,3,"D",2); g.R(14,21,4,2,"D");
+   /* road and river */
+   g.R(15,23,2,3,"Y"); g.R(14,26,4,2,"Y"); g.R(0,28,32,2,"B"); g.R(13,28,6,2,"D"); for(let x=1;x<32;x+=4) if(x<12||x>19) g.P(x,29,"i","W");
+   /* houses, trees, flowers */
+   [[2,23,"R"],[25,23,"O"]].forEach(([x,y,c])=>{ g.hill(x+3,y,3,c); g.R(x+1,y+3,4,2,"W"); g.R(x+2,y+4,2,1,"D"); });
+   [9,23,31,0].forEach(x=>{ g.ball(x-1,23,3,3,"G"); g.R(x,23,1,1,"R"); g.R(x,26,1,2,"D"); g.dot(x,24,"R"); });
+   for(let x=1;x<32;x+=3){ g.dot(x,30,x%2?"P":"Y"); g.dot(x+1,31,"W"); }
+ }},
+ {n:"南の島",lv:5,size:32,draw:g=>{
+   g.R(0,0,32,5,"N"); g.R(0,5,32,5,"P"); g.R(0,10,32,7,"O"); g.R(0,17,32,15,"B");
+   [[2,1],[7,3],[13,1],[25,2],[30,4]].forEach(([x,y])=>g.dot(x,y,"W"));
+   g.ball(19,9,10,10,"Y",4); g.R(0,17,32,15,"B");
+   for(let y=19;y<24;y+=2) for(let x=21-(y%4);x<28;x+=3) g.R(x,y,2,1,"Y");
+   /* island */
+   g.ball(1,21,18,6,"Y",3); g.ball(3,20,13,3,"G",2);
+   /* palm */
+   g.R(9,11,2,10,"D"); g.P(8,20,"s","D");
+   g.ball(3,8,7,3,"G",2); g.ball(10,8,7,3,"G",2); g.ball(5,5,5,4,"G",2); g.ball(10,5,5,4,"G",2);
+   g.ball(8,10,2,2,"D"); g.ball(10,10,2,2,"D");
+   /* crab */
+   g.ball(12,23,4,2,"R"); g.dot(13,22,"K"); g.dot(14,22,"K"); g.P(11,23,"r","R"); g.P(16,23,"e","R");
+   g.ball(4,23,2,2,"P"); g.dot(7,25,"O");
+   /* ship */
+   g.hill(27,19,5,"W"); g.R(27,24,1,1,"D"); g.P(27,18,"q","R");
+   g.R(22,25,10,2,"R"); g.P(21,25,"w","R"); g.R(23,27,8,1,"D"); [24,27,30].forEach(x=>g.dot(x,25,"W"));
+   /* fish and waves */
+   [[3,29,"O"],[14,28,"P"],[24,30,"G"]].forEach(([x,y,c])=>{ g.ball(x,y,4,2,c); g.P(x+4,y,"a",c); g.P(x+4,y+1,"q",c); g.dot(x,y,"K"); });
+   [[1,18],[6,19],[20,29],[10,30],[30,29],[19,24]].forEach(([x,y])=>{ g.P(x,y,"i","W"); g.P(x+1,y,"i","W"); });
+ }}
+);
+const LEVELS=["","かんたん","ふつう","むずかしい","超むずかしい","鬼"];
 
 function parseToken(t){
   if(t===".."||t===".") return {b:"",s:"",c:""};
@@ -118,14 +262,15 @@ function parseToken(t){
   return {b,s:t[1],c:t[2]||b};
 }
 const mirrorCell=c=>({b:c.b,s:MIRROR[c.s]||c.s,c:c.c});
+const usedColors=cells=>Object.keys(COL).filter(k=>cells.some(c=>c.b===k||(c.s&&c.c===k)));
 function buildStage(st){
+  if(st.draw){ const g=canvasOf(st.size); st.draw(g); return {w:g.n,h:g.n,cells:g.cells,colors:usedColors(g.cells)}; }
   let rows=st.r.filter((_,i)=>!(st.skip||[]).includes(i)).map(r=>r.trim().split(/\s+/).map(parseToken));
   if(st.mir) rows=rows.map(r=>r.concat(r.slice().reverse().map(mirrorCell)));
   const w=Math.max(...rows.map(r=>r.length));
   rows=rows.map(r=>{ while(r.length<w) r.push({b:"",s:"",c:""}); return r; });
   const cells=rows.flat();
-  const colors=Object.keys(COL).filter(k=>cells.some(c=>c.b===k||(c.s&&c.c===k)));
-  return {w,h:rows.length,cells,colors};
+  return {w,h:rows.length,cells,colors:usedColors(cells)};
 }
 const BUILT=STAGES.map(buildStage);
 
@@ -159,16 +304,18 @@ function drawCell(g,c,x,y,z){
   if(c.s){ g.fillStyle=COL[c.c]; shapePath(g,c.s,x,y,z); g.fill(); }
 }
 function drawGrid(cv,st,cells,size,lines){
-  const z=size/Math.max(st.w,st.h), d=window.devicePixelRatio||1;
-  cv.width=Math.round(z*st.w*d); cv.height=Math.round(z*st.h*d);
-  cv.style.width=z*st.w+"px"; cv.style.height=z*st.h+"px";
+  const z=size/Math.max(st.w,st.h), W=z*st.w, H=z*st.h, d=Math.min(window.devicePixelRatio||1,3600/Math.max(W,H));
+  cv.width=Math.round(W*d); cv.height=Math.round(H*d);
+  cv.style.width=W+"px"; cv.style.height=H+"px";
   const g=cv.getContext("2d"); g.setTransform(d,0,0,d,0,0);
   cells.forEach((c,i)=>drawCell(g,c,(i%st.w)*z,(i/st.w|0)*z,z));
-  if(lines){ g.strokeStyle="#0003"; g.lineWidth=1;
-    for(let x=1;x<st.w;x++){g.beginPath();g.moveTo(x*z,0);g.lineTo(x*z,st.h*z);g.stroke();}
-    for(let y=1;y<st.h;y++){g.beginPath();g.moveTo(0,y*z);g.lineTo(st.w*z,y*z);g.stroke();}
-  }
+  if(lines) gridLines(g,st,z);
   return {g,z};
+}
+function gridLines(g,st,z){
+  const line=(x1,y1,x2,y2,major)=>{ g.strokeStyle=major?"#000a":"#0003"; g.lineWidth=major?1.5:1; g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke(); };
+  for(let x=1;x<st.w;x++) line(x*z,0,x*z,st.h*z,st.w>12&&x%4===0);
+  for(let y=1;y<st.h;y++) line(0,y*z,st.w*z,y*z,st.h>12&&y%4===0);
 }
 const same=(a,b)=>a.b===b.b&&a.s===b.s&&a.c===b.c;
 
@@ -177,7 +324,7 @@ let selected=0, players=[{id:"me",name:"きみ"}], myId="me";
 let G=null; /* {stage,cells,begin,done,time,hints} */
 let tool={group:0,rot:[0,0,0,0,0,0],color:"",mode:"put"};
 let peer=null,isHost=false,conns=[],hostConn=null;
-let pings=[], flashes=[], showWrongUntil=0, zoom=false;
+let pings=[], flashes=[], showWrongUntil=0, zoom=false, mag=1;
 
 function colorsOf(idx,colors){
   const n=players.length;
@@ -191,10 +338,18 @@ const myName=()=>$("name").value.trim().slice(0,8);
 /* ---------- menu ---------- */
 function renderStages(){
   const box=$("stages"); box.textContent="";
+  const lv=STAGES[selected].lv, tabs=$("levels"); tabs.textContent="";
+  LEVELS.forEach((name,n)=>{
+    if(!n) return;
+    const b=document.createElement("button"); b.textContent=name; if(n===lv) b.className="main"; b.disabled=!!peer&&!isHost;
+    b.onclick=()=>{ selected=STAGES.findIndex(s=>s.lv===n); renderStages(); sendLobby(); };
+    tabs.append(b);
+  });
   STAGES.forEach((s,i)=>{
+    if(s.lv!==lv) return;
     const b=document.createElement("button"); b.className="stage"+(i===selected?" sel":"");
     const cv=document.createElement("canvas"); drawGrid(cv,BUILT[i],BUILT[i].cells,80,false); cv.style.width="100%"; cv.style.height="auto";
-    const t=document.createElement("div"); t.textContent=s.n+" "+"★".repeat(s.lv);
+    const t=document.createElement("div"); t.textContent=s.n+" "+BUILT[i].w+"×"+BUILT[i].h;
     b.append(cv,t); b.disabled=!!peer&&!isHost;
     b.onclick=()=>{ selected=i; renderStages(); sendLobby(); };
     box.append(b);
@@ -222,7 +377,7 @@ function newGame(stage){
   G={stage,cells:BUILT[stage].cells.map(()=>({b:"",s:"",c:""})),begin:Date.now(),done:false,time:0,hints:0};
 }
 function enterGame(){
-  pings=[];flashes=[];showWrongUntil=0;
+  pings=[];flashes=[];showWrongUntil=0; mag=1; if(tool.mode==="move") tool.mode="put";
   $("overlay").classList.add("hide"); zoom=false;
   showGame(true); renderAll();
 }
@@ -232,7 +387,9 @@ function renderAll(){
   if(!mine.includes(tool.color)) tool.color=mine[0];
   const m=$("members"); m.textContent="";
   if(players.length>1) players.forEach((p,i)=>m.append(chip(p,i,colorsOf(i,st.colors))));
-  renderTools(mine); renderSample(); renderBoard(); renderInfo();
+  const side=sizes().board; $("view").style.width=$("view").style.height=side+"px";
+  if(st.w!==st.h) $("view").style.height=side*st.h/st.w+"px";
+  renderTools(mine); renderBoard(); renderSample(); renderZoom(); renderInfo();
 }
 function toolButton(label,sel,fn,title){
   const b=document.createElement("button"); if(sel) b.className="sel"; b.title=title||"";
@@ -253,6 +410,7 @@ function renderTools(mine){
   });
   cr.append(toolButton("消す",tool.mode==="erase",()=>{ tool.mode="erase"; renderTools(mine); },"消しゴム"));
   cr.append(toolButton("👆",tool.mode==="ping",()=>{ tool.mode="ping"; renderTools(mine); },"ここ見て"));
+  if(mag>1) cr.append(toolButton("✋",tool.mode==="move",()=>{ tool.mode="move"; renderTools(mine); },"ボードを動かす"));
 }
 function refreshTools(){ renderTools(colorsOf(myIndex(),BUILT[G.stage].colors)); }
 function pickShape(i){
@@ -261,13 +419,38 @@ function pickShape(i){
 }
 function sizes(){
   const W=innerWidth,H=innerHeight;
-  if(W>=760&&W>H) return {board:Math.max(240,Math.min(W-520,H-110,640)),sample:200};
-  const sample=Math.max(90,Math.min(W*.34,H*.18,240));
-  return {board:Math.max(200,Math.min(W-16,H-sample-230,640)),sample};
+  if(W>=760&&W>H) return {board:Math.max(240,Math.min(W-520,H-150,720)),sample:220};
+  const sample=Math.max(90,Math.min(W*.34,H*.17,240));
+  return {board:Math.max(240,Math.min(W-16,H-sample-(BUILT[G.stage].w>8?290:250),640)),sample};
 }
-function renderSample(){ const st=BUILT[G.stage]; drawGrid($("sample"),st,st.cells,sizes().sample,true); }
+/* when zoomed, the sample shows the same part of the picture as the board */
+function renderSample(){
+  const st=BUILT[G.stage], size=sizes().sample;
+  if(mag===1){ drawGrid($("sample"),st,st.cells,size,true); return; }
+  const v=$("view"), cv=$("sample"), d=window.devicePixelRatio||1, bz=sizes().board*mag/st.w, z=size*mag/st.w;
+  cv.width=cv.height=Math.round(size*d); cv.style.width=cv.style.height=size+"px";
+  const g=cv.getContext("2d"); g.setTransform(d,0,0,d,-v.scrollLeft/bz*z*d,-v.scrollTop/bz*z*d);
+  st.cells.forEach((c,i)=>drawCell(g,c,(i%st.w)*z,(i/st.w|0)*z,z)); gridLines(g,st,z);
+}
+function setMag(n){
+  if(!G) return;
+  const st=BUILT[G.stage], max=Math.max(1,Math.ceil(st.w/8)), v=$("view"), old=mag;
+  mag=Math.max(1,Math.min(max,n));
+  if(mag===old) return;
+  const cx=(v.scrollLeft+v.clientWidth/2)/old, cy=(v.scrollTop+v.clientHeight/2)/old;
+  if(mag===1&&tool.mode==="move") tool.mode="put";
+  renderBoard(); v.scrollLeft=cx*mag-v.clientWidth/2; v.scrollTop=cy*mag-v.clientHeight/2;
+  renderSample(); refreshTools(); renderZoom();
+}
+function renderZoom(){
+  const big=BUILT[G.stage].w>8;
+  $("zoomRow").classList.toggle("hide",!big); $("zoomText").textContent="×"+mag;
+}
+$("zoomIn").onclick=()=>setMag(mag+1);
+$("zoomOut").onclick=()=>setMag(mag-1);
+$("view").addEventListener("scroll",()=>{ if(G&&mag>1) renderSample(); });
 function renderBoard(){
-  const st=BUILT[G.stage], {g,z}=drawGrid($("board"),st,G.cells,sizes().board,true), now=Date.now();
+  const st=BUILT[G.stage], {g,z}=drawGrid($("board"),st,G.cells,sizes().board*mag,true), now=Date.now();
   const at=i=>[(i%st.w)*z,(i/st.w|0)*z];
   if(now<showWrongUntil) G.cells.forEach((c,i)=>{ if(!same(c,st.cells[i])){ const [x,y]=at(i); g.strokeStyle="#ff0040"; g.lineWidth=2; g.strokeRect(x+2,y+2,z-4,z-4); } });
   flashes=flashes.filter(f=>now-f.t<600);
@@ -310,7 +493,7 @@ function applyMove(pi,m){
   } else return;
   if(G.cells.every((x,i)=>same(x,st.cells[i]))){ G.done=true; G.time=Math.floor((Date.now()-G.begin)/1000); }
   flashes.push({i:m.i,p:pi,t:Date.now()});
-  broadcast(stateMsg({i:m.i,p:pi}));
+  broadcast({t:"cell",i:m.i,cell:c,p:pi,done:G.done,time:G.time});
   afterChange(m.k);
 }
 function addPing(i,p){ pings.push({i,p,t:Date.now()}); beep(880); beep(1320,.09); }
@@ -320,6 +503,7 @@ function afterChange(kind){
 }
 function act(i){
   if(!G||G.done) return;
+  if(tool.mode==="move") return;
   const m={t:"move",i,k:tool.mode,s:GROUPS[tool.group][tool.rot[tool.group]],c:tool.color};
   if(hostConn){ if(hostConn.open) hostConn.send(m); }
   else applyMove(myIndex(),m);
@@ -331,7 +515,7 @@ function showClear(){
   const p=document.createElement("p"); p.textContent=STAGES[G.stage].n+"　タイム "+fmt(G.time)+"　ヒント "+G.hints+"回";
   const row=document.createElement("div"); row.className="row";
   if(!hostConn){
-    const n=document.createElement("button"); n.className="main"; n.textContent="つぎの絵"; n.onclick=()=>{ selected=(G.stage+1)%STAGES.length; startGame(); };
+    const n=document.createElement("button"); n.className="main"; n.textContent="つぎの絵"; n.onclick=()=>{ const same=STAGES.map((s,i)=>i).filter(i=>STAGES[i].lv===STAGES[G.stage].lv); selected=same[(same.indexOf(G.stage)+1)%same.length]; startGame(); };
     const b=document.createElement("button"); b.textContent="絵を選ぶ"; b.onclick=toMenu; row.append(n,b);
   } else { const w=document.createElement("div"); w.textContent="部屋の主が次の絵を選ぶのを待つのだ"; row.append(w); }
   o.append(h,cv,p,row);
@@ -339,22 +523,27 @@ function showClear(){
 }
 
 /* ---------- input ---------- */
-let painting=false,lastCell=-1;
+let painting=false,lastCell=-1,drag=null;
 function cellAt(e){
   const st=BUILT[G.stage], r=$("board").getBoundingClientRect();
   const x=Math.floor((e.clientX-r.left)/r.width*st.w), y=Math.floor((e.clientY-r.top)/r.height*st.h);
   return x<0||y<0||x>=st.w||y>=st.h?-1:y*st.w+x;
 }
-$("board").addEventListener("pointerdown",e=>{ e.preventDefault(); if(e.button===2) return; painting=true; lastCell=cellAt(e); if(lastCell>=0) act(lastCell); });
+$("board").addEventListener("pointerdown",e=>{ e.preventDefault(); if(e.button===2) return;
+  if(tool.mode==="move"){ drag={x:e.clientX,y:e.clientY,l:$("view").scrollLeft,t:$("view").scrollTop}; return; }
+  painting=true; lastCell=cellAt(e); if(lastCell>=0) act(lastCell); });
+addEventListener("pointermove",e=>{ if(drag){ $("view").scrollLeft=drag.l+drag.x-e.clientX; $("view").scrollTop=drag.t+drag.y-e.clientY; } });
 $("board").addEventListener("pointermove",e=>{ if(!painting||tool.mode!=="put") return; const i=cellAt(e); if(i>=0&&i!==lastCell){ lastCell=i; act(i); } });
-addEventListener("pointerup",()=>painting=false);
-addEventListener("pointercancel",()=>painting=false);
+addEventListener("pointerup",()=>{ painting=false; drag=null; });
+addEventListener("pointercancel",()=>{ painting=false; drag=null; });
 $("board").addEventListener("contextmenu",e=>{ e.preventDefault(); if(tool.mode==="put") pickShape(tool.group); });
 addEventListener("keydown",e=>{
   if(!G||$("game").classList.contains("hide")) return;
   const n=+e.key;
   if(n>=1&&n<=GROUPS.length) pickShape(n-1);
   else if(e.key==="r"||e.key==="R") pickShape(tool.group);
+  else if(e.key==="+"||e.key===";") setMag(mag+1);
+  else if(e.key==="-") setMag(mag-1);
   else if(e.key==="e"||e.key==="E"){ tool.mode="erase"; refreshTools(); }
 });
 $("sample").onclick=()=>{
@@ -366,12 +555,12 @@ $("hint").onclick=()=>{ if(!G||G.done) return; if(hostConn){ if(hostConn.open) h
 function doHint(){ if(!G||G.done||Date.now()<showWrongUntil) return; G.hints++; broadcast(stateMsg()); broadcast({t:"hint"}); showHint(); }
 function showHint(){ showWrongUntil=Date.now()+2000; renderBoard(); }
 setInterval(()=>{ if(G&&!$("game").classList.contains("hide")){ renderInfo(); if(pings.length||flashes.length||showWrongUntil){ renderBoard(); if(Date.now()>showWrongUntil) showWrongUntil=0; } } },100);
-addEventListener("resize",()=>{ if(G&&!$("game").classList.contains("hide")){ renderSample(); renderBoard(); } });
+addEventListener("resize",()=>{ if(G&&!$("game").classList.contains("hide")) renderAll(); });
 
 /* ---------- network ---------- */
-const PREFIX="utsushie-puzzle-v1-";
+const PREFIX="utsushie-puzzle-v2-";
 function broadcast(m){ if(isHost) conns.forEach(c=>{ if(c.open) c.send(m); }); }
-function stateMsg(flash){ return {t:"state",stage:G.stage,cells:G.cells,el:Date.now()-G.begin,done:G.done,time:G.time,hints:G.hints,players,flash}; }
+function stateMsg(){ return {t:"state",stage:G.stage,cells:G.cells,el:Date.now()-G.begin,done:G.done,time:G.time,hints:G.hints,players}; }
 function sendLobby(){ if(isHost) broadcast({t:"lobby",stage:selected,players}); }
 function startGame(){
   newGame(selected);
@@ -448,10 +637,9 @@ function joinRoom(){
         G={stage:m.stage,cells:m.cells,begin:Date.now()-m.el,done:m.done,time:m.time,hints:m.hints};
         if(m.t==="start"){ enterGame(); if(G.done) showClear(); return; }
         if(!was) return;
-        if(m.flash) flashes.push({i:m.flash.i,p:m.flash.p,t:Date.now()});
         if(redo) renderAll();
-        if(m.flash){ afterChange("put"); }
       }
+      else if(m.t==="cell"){ if(!G) return; G.cells[m.i]=m.cell; G.done=m.done; G.time=m.time; flashes.push({i:m.i,p:m.p,t:Date.now()}); afterChange("put"); }
       else if(m.t==="ping") addPing(m.i,m.p);
       else if(m.t==="hint") showHint();
     });
