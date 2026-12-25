@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>みんなで写し絵パズル</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#1d2340;color:#fff;font-family:system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;user-select:none;-webkit-user-select:none}
+h1{font-size:clamp(24px,7vw,40px);margin:18px 0 6px;color:#ffd84d}
+button,input,select{font:inherit;border-radius:10px;border:0;padding:10px 16px}
+button{background:#4b57a8;color:#fff;cursor:pointer}
+button.main{background:#ff7a45;font-weight:bold}
+button:disabled{opacity:.4;cursor:default}
+input{width:11em;text-align:center}
+.screen{max-width:1000px;margin:0 auto;padding:8px 12px;text-align:center}
+.hide{display:none!important}
+.row{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin:10px 0}
+.card{background:#2a3260;border-radius:16px;padding:12px;margin:12px auto;max-width:640px}
+#stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.stage{padding:6px;background:#38417a;border:3px solid transparent;font-size:12px}
+.stage.sel{border-color:#ffd84d}
+.stage canvas{width:100%;display:block;border-radius:6px}
+.chip{display:inline-block;border-radius:20px;background:#38417a;padding:4px 10px;font-size:14px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-left:4px;border:1px solid #fff8}
+#err{color:#ffb3b3;min-height:1.4em}
+#code{font-size:34px;letter-spacing:6px;color:#ffd84d}
+#game{padding:6px}
+#bar{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:14px}
+#bar button{padding:6px 10px}
+#members{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0;min-height:26px}
+#play{display:flex;flex-direction:column;align-items:center;gap:6px}
+#sampleBox{display:flex;align-items:center;gap:8px}
+#sample{border-radius:8px;cursor:zoom-in}
+#board{border-radius:10px;touch-action:none;cursor:pointer}
+#tools button{width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:#38417a;border:3px solid transparent}
+#tools button.sel{border-color:#ffd84d;background:#566}
+#tools .row{margin:5px 0;gap:6px}
+#overlay{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;flex-direction:column;z-index:5;padding:16px;text-align:center}
+#overlay canvas{max-width:90vw;max-height:60vh;border-radius:12px}
+@media (min-width:760px) and (orientation:landscape){
+ #play{flex-direction:row;align-items:flex-start;justify-content:center;gap:16px}
+ #sampleBox{flex-direction:column}
+ #tools{max-width:230px}
+}
+</style>
+</head>
+<body>
+<div id="menu" class="screen">
+  <h1>みんなで写し絵パズル</h1>
+  <div>見本と同じ絵を、ピースを組み合わせて作るのだ。1〜4人で協力できるのだ！</div>
+  <div class="card" id="online">
+    <div class="row"><input id="name" maxlength="8" placeholder="なまえ"></div>
+    <div class="row"><button id="host">部屋を作る</button><input id="joinCode" maxlength="5" placeholder="部屋コード"><button id="join">部屋に入る</button></div>
+    <div id="err"></div>
+    <div id="room" class="hide">
+      <div>部屋コード</div><div id="code"></div>
+      <div class="row"><button id="copy">招待リンクをコピー</button><button id="leave">部屋を出る</button></div>
+      <div id="lobby" class="row"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div id="pickTitle">絵を選ぶのだ</div>
+    <div class="row" id="stages"></div>
+    <button class="main" id="start">はじめる</button>
+  </div>
+  <div class="card" style="font-size:14px;text-align:left">
+    <b>あそびかた</b><br>
+    形と色を選んで、ボードのマスをタップ（クリック）するのだ。<br>
+    同じ形のボタンをもう一度押すと回転するのだ。■は下地で、ほかの形はその上に重ねられるのだ。<br>
+    複数人のときは<b>使える色が分かれる</b>ので、声をかけ合うのだ。「👆」は「ここ見て」の合図なのだ。<br>
+    パソコン：1〜6で形、Rか右クリックで回転、Eで消しゴム。
+  </div>
+</div>
+
+<div id="game" class="screen hide">
+  <div id="bar"><button id="back">やめる</button><span id="info"></span><button id="hint">ちがう所</button></div>
+  <div id="members"></div>
+  <div id="play">
+    <div id="sampleBox"><div>見本<br><small>タップで拡大</small></div><canvas id="sample"></canvas></div>
+    <canvas id="board"></canvas>
+    <div id="tools"><div class="row" id="shapeRow"></div><div class="row" id="colorRow"></div></div>
+  </div>
+</div>
+<div id="overlay" class="hide"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const COL={R:"#e8413c",O:"#ff962e",Y:"#ffd83a",G:"#3fae5a",B:"#4fb4ee",N:"#2c4596",P:"#ff8fbd",W:"#ffffff",K:"#2b2b33",D:"#94603a"};
+const EMPTY="#e9e6da", PCOL=["#ff5d5d","#4fc3f7","#7ddc6f","#ffca3a"];
+/* shapes: each group lists its rotations. S is the base layer. */
+const GROUPS=[["S"],["q","w","s","a"],["e","r","f","d"],["i","l","k","j"],["o"],["t","y","g","h"]];
+const MIRROR={q:"w",w:"q",a:"s",s:"a",e:"r",r:"e",d:"f",f:"d",j:"l",l:"j",h:"y",y:"h"};
+
+/* cell token: base colour (or .) + optional shape + shape colour */
+const STAGES=[
+ {n:"ハート",lv:1,mir:1,r:[". . .","eR R rR","R R R","wR R R",". wR R",". . wR"]},
+ {n:"おうち",lv:1,mir:1,r:[". . .sR",". .sR R",".sR R R",". Y Y",". YoB Y",". Y YtD"]},
+ {n:"ヨット",lv:1,r:[". . .sR . . .",". . .sW qY . .",". .sW W . . .",".sW W W . . .","NqB N N N N NwB","B B B B B B"]},
+ {n:"きのこ",lv:1,mir:1,r:[". . eR R",". eR R RoW","eR RoW R R","R R R RoW",". . . Y",". . dY Y"]},
+ {n:"さかな",lv:2,r:["B B B B B B B","B B B BeO O BrO B","BaO B BeO O O O BrO","O O O O O OoK O","BqO B BdO O O O BfO","B B B BdO O BfO B","BiG B B BiG B B BiG"]},
+ {n:"ちょうちょ",lv:2,mir:1,r:["eP P rP .sK","P PoY P K","dP P P K","eB B rB K","dB BoW fB K",". . . ."]},
+ {n:"ロケット",lv:2,mir:1,r:["N N N NsW","NoY N N W","N N NsW W","N N W WoB","N N W W","N NsR W W","N R WqR W","N N NqO OiY"]},
+ {n:"ねこ",lv:2,mir:1,r:["G GsO G G","G O O G","G O O O","G O OoK O","G O O OtP","G OqW O OkK","G dO O O","G G dO O"],},
+ {n:"りんご",lv:2,mir:1,r:["B B B ByD","B B BlG ByD","B BeR R RtD","BeR RoW R R","R R R R","R R R R","BdR R R R","B BdR R R"],},
+ {n:"ひまわり",lv:3,mir:1,r:["B B B BeY Y","B B BeY Y YeO","B BeY Y O O","B Y O O D","B BdY O D D","B B BdY O O","BlG B B BdY G","BaG G B BtG G","B BfG G G G","D D D D D"]},
+ {n:"ペンギン",lv:3,mir:1,r:["B B B B BeK","B B B BeK K","B B BeK K KsW","B B K WoK W","B B K W WiO","B BeK K W W","BsK K K W W","B B K W W","B B BdK W W","W W WtO WtO W"].map(s=>s)},
+ {n:"夕やけの山",lv:3,r:["P P P P P P P P P P","P P P P P P PeY Y PrY P","P P P P P P Y Y Y P","O O O O O O OdY Y OfY O","O O OsN OaN O O O O O O","O OsN N N OaN O O OsG OaG O","OsN N N N N OaN OsG G G G","N N N N N NsG G G G G","G G G G G G G G G G","B BtW B B B BtW B B B BtW"]},
+];
+
+function parseToken(t){
+  if(t===".."||t===".") return {b:"",s:"",c:""};
+  if(t[0]>="a"&&t[0]<="z") return {b:"",s:t[0],c:t[1]};
+  const b=t[0]==="."?"":t[0];
+  if(t.length===1) return {b,s:"",c:""};
+  return {b,s:t[1],c:t[2]||b};
+}
+const mirrorCell=c=>({b:c.b,s:MIRROR[c.s]||c.s,c:c.c});
+function buildStage(st){
+  let rows=st.r.filter((_,i)=>!(st.skip||[]).includes(i)).map(r=>r.trim().split(/\s+/).map(parseToken));
+  if(st.mir) rows=rows.map(r=>r.concat(r.slice().reverse().map(mirrorCell)));
+  const w=Math.max(...rows.map(r=>r.length));
+  rows=rows.map(r=>{ while(r.length<w) r.push({b:"",s:"",c:""}); return r; });
+  const cells=rows.flat();
+  const colors=Object.keys(COL).filter(k=>cells.some(c=>c.b===k||(c.s&&c.c===k)));
+  return {w,h:rows.length,cells,colors};
+}
+const BUILT=STAGES.map(buildStage);
+
+function shapePath(g,s,x,y,z){
+  const X=x+z,Y=y+z,mx=x+z/2,my=y+z/2,P=Math.PI;
+  g.beginPath();
+  const tri=(a,b,c)=>{g.moveTo(...a);g.lineTo(...b);g.lineTo(...c);};
+  if(s==="S") g.rect(x,y,z,z);
+  else if(s==="q") tri([x,y],[X,y],[x,Y]);
+  else if(s==="w") tri([x,y],[X,y],[X,Y]);
+  else if(s==="s") tri([X,y],[X,Y],[x,Y]);
+  else if(s==="a") tri([x,y],[X,Y],[x,Y]);
+  /* quarter circles: named by the rounded corner */
+  else if(s==="e"){g.moveTo(X,Y);g.arc(X,Y,z,P,1.5*P);}
+  else if(s==="r"){g.moveTo(x,Y);g.arc(x,Y,z,1.5*P,2*P);}
+  else if(s==="f"){g.moveTo(x,y);g.arc(x,y,z,0,.5*P);}
+  else if(s==="d"){g.moveTo(X,y);g.arc(X,y,z,.5*P,P);}
+  else if(s==="i") g.arc(mx,my,z/2,P,2*P);
+  else if(s==="k") g.arc(mx,my,z/2,0,P);
+  else if(s==="j") g.arc(mx,my,z/2,.5*P,1.5*P);
+  else if(s==="l") g.arc(mx,my,z/2,1.5*P,2.5*P);
+  else if(s==="o") g.arc(mx,my,z*.32,0,2*P);
+  else if(s==="t") g.rect(x,y,z,z/2);
+  else if(s==="g") g.rect(x,my,z,z/2);
+  else if(s==="h") g.rect(x,y,z/2,z);
+  else if(s==="y") g.rect(mx,y,z/2,z);
+  g.closePath();
+}
+function drawCell(g,c,x,y,z){
+  g.fillStyle=c.b?COL[c.b]:EMPTY; g.fillRect(x,y,z+.6,z+.6);
+  if(c.s){ g.fillStyle=COL[c.c]; shapePath(g,c.s,x,y,z); g.fill(); }
+}
+function drawGrid(cv,st,cells,size,lines){
+  const z=size/Math.max(st.w,st.h), d=window.devicePixelRatio||1;
+  cv.width=Math.round(z*st.w*d); cv.height=Math.round(z*st.h*d);
+  cv.style.width=z*st.w+"px"; cv.style.height=z*st.h+"px";
+  const g=cv.getContext("2d"); g.setTransform(d,0,0,d,0,0);
+  cells.forEach((c,i)=>drawCell(g,c,(i%st.w)*z,(i/st.w|0)*z,z));
+  if(lines){ g.strokeStyle="#0003"; g.lineWidth=1;
+    for(let x=1;x<st.w;x++){g.beginPath();g.moveTo(x*z,0);g.lineTo(x*z,st.h*z);g.stroke();}
+    for(let y=1;y<st.h;y++){g.beginPath();g.moveTo(0,y*z);g.lineTo(st.w*z,y*z);g.stroke();}
+  }
+  return {g,z};
+}
+const same=(a,b)=>a.b===b.b&&a.s===b.s&&a.c===b.c;
+
+/* ---------- state ---------- */
+let selected=0, players=[{id:"me",name:"きみ"}], myId="me";
+let G=null; /* {stage,cells,begin,done,time,hints} */
+let tool={group:0,rot:[0,0,0,0,0,0],color:"",mode:"put"};
+let peer=null,isHost=false,conns=[],hostConn=null;
+let pings=[], flashes=[], showWrongUntil=0, zoom=false;
+
+function colorsOf(idx,colors){
+  const n=players.length;
+  if(n<=1) return colors;
+  const mine=colors.filter((_,i)=>i%n===idx);
+  return mine.length?mine:[colors[idx%colors.length]];
+}
+const myIndex=()=>Math.max(0,players.findIndex(p=>p.id===myId));
+const myName=()=>$("name").value.trim().slice(0,8);
+
+/* ---------- menu ---------- */
+function renderStages(){
+  const box=$("stages"); box.textContent="";
+  STAGES.forEach((s,i)=>{
+    const b=document.createElement("button"); b.className="stage"+(i===selected?" sel":"");
+    const cv=document.createElement("canvas"); drawGrid(cv,BUILT[i],BUILT[i].cells,80,false); cv.style.width="100%"; cv.style.height="auto";
+    const t=document.createElement("div"); t.textContent=s.n+" "+"★".repeat(s.lv);
+    b.append(cv,t); b.disabled=!!peer&&!isHost;
+    b.onclick=()=>{ selected=i; renderStages(); sendLobby(); };
+    box.append(b);
+  });
+}
+function chip(p,i,colors){
+  const e=document.createElement("span"); e.className="chip"; e.style.border="2px solid "+PCOL[i];
+  e.textContent=p.name+(p.id===myId?"（自分）":"");
+  (colors||[]).forEach(k=>{ const d=document.createElement("span"); d.className="dot"; d.style.background=COL[k]; e.append(d); });
+  return e;
+}
+function renderMenu(){
+  $("room").classList.toggle("hide",!peer);
+  $("host").disabled=$("join").disabled=!!peer;
+  $("start").classList.toggle("hide",!!peer&&!isHost);
+  $("pickTitle").textContent=peer&&!isHost?"部屋の主が絵を選んでいるのだ…":"絵を選ぶのだ";
+  const l=$("lobby"); l.textContent="";
+  if(peer) players.forEach((p,i)=>l.append(chip(p,i)));
+  renderStages();
+}
+function showGame(on){ $("menu").classList.toggle("hide",on); $("game").classList.toggle("hide",!on); }
+
+/* ---------- game ---------- */
+function newGame(stage){
+  G={stage,cells:BUILT[stage].cells.map(()=>({b:"",s:"",c:""})),begin:Date.now(),done:false,time:0,hints:0};
+}
+function enterGame(){
+  pings=[];flashes=[];showWrongUntil=0;
+  $("overlay").classList.add("hide"); zoom=false;
+  showGame(true); renderAll();
+}
+function renderAll(){
+  if(!G) return;
+  const st=BUILT[G.stage], mine=colorsOf(myIndex(),st.colors);
+  if(!mine.includes(tool.color)) tool.color=mine[0];
+  const m=$("members"); m.textContent="";
+  if(players.length>1) players.forEach((p,i)=>m.append(chip(p,i,colorsOf(i,st.colors))));
+  renderTools(mine); renderSample(); renderBoard(); renderInfo();
+}
+function toolButton(label,sel,fn,title){
+  const b=document.createElement("button"); if(sel) b.className="sel"; b.title=title||"";
+  if(typeof label==="string") b.textContent=label; else b.append(label);
+  b.onclick=fn; return b;
+}
+function renderTools(mine){
+  const sr=$("shapeRow"), cr=$("colorRow"); sr.textContent=""; cr.textContent="";
+  GROUPS.forEach((gr,i)=>{
+    const cv=document.createElement("canvas"); cv.width=cv.height=34; const g=cv.getContext("2d");
+    g.strokeStyle="#fff6"; g.strokeRect(.5,.5,33,33); g.fillStyle=COL[tool.color]; shapePath(g,gr[tool.rot[i]],1,1,32); g.fill();
+    g.strokeStyle="#000a"; g.stroke();
+    sr.append(toolButton(cv,tool.mode==="put"&&tool.group===i,()=>pickShape(i),gr.length>1?"もう一度押すと回転":""));
+  });
+  mine.forEach(k=>{
+    const d=document.createElement("span"); d.style.cssText="width:30px;height:30px;border-radius:50%;border:2px solid #fff;display:block;background:"+COL[k];
+    cr.append(toolButton(d,tool.color===k&&tool.mode!=="erase",()=>{ tool.color=k; tool.mode="put"; renderTools(mine); }));
+  });
+  cr.append(toolButton("消す",tool.mode==="erase",()=>{ tool.mode="erase"; renderTools(mine); },"消しゴム"));
+  cr.append(toolButton("👆",tool.mode==="ping",()=>{ tool.mode="ping"; renderTools(mine); },"ここ見て"));
+}
+function refreshTools(){ renderTools(colorsOf(myIndex(),BUILT[G.stage].colors)); }
+function pickShape(i){
+  if(tool.group===i&&tool.mode==="put") tool.rot[i]=(tool.rot[i]+1)%GROUPS[i].length;
+  tool.group=i; tool.mode="put"; refreshTools();
+}
+function sizes(){
+  const W=innerWidth,H=innerHeight;
+  if(W>=760&&W>H) return {board:Math.max(240,Math.min(W-520,H-110,640)),sample:200};
+  const sample=Math.max(90,Math.min(W*.34,H*.18,240));
+  return {board:Math.max(200,Math.min(W-16,H-sample-230,640)),sample};
+}
+function renderSample(){ const st=BUILT[G.stage]; drawGrid($("sample"),st,st.cells,sizes().sample,true); }
+function renderBoard(){
+  const st=BUILT[G.stage], {g,z}=drawGrid($("board"),st,G.cells,sizes().board,true), now=Date.now();
+  const at=i=>[(i%st.w)*z,(i/st.w|0)*z];
+  if(now<showWrongUntil) G.cells.forEach((c,i)=>{ if(!same(c,st.cells[i])){ const [x,y]=at(i); g.strokeStyle="#ff0040"; g.lineWidth=2; g.strokeRect(x+2,y+2,z-4,z-4); } });
+  flashes=flashes.filter(f=>now-f.t<600);
+  flashes.forEach(f=>{ const [x,y]=at(f.i); g.strokeStyle=PCOL[f.p]; g.lineWidth=3; g.strokeRect(x+1.5,y+1.5,z-3,z-3); });
+  pings=pings.filter(f=>now-f.t<2500);
+  pings.forEach(f=>{ const [x,y]=at(f.i); g.strokeStyle=PCOL[f.p]; g.lineWidth=4; g.beginPath(); g.arc(x+z/2,y+z/2,z*(.55+.2*Math.abs(Math.sin((now-f.t)/160))),0,7); g.stroke();
+    g.font="bold 14px sans-serif"; g.textAlign="center"; g.lineWidth=4; g.strokeStyle="#000c"; const n=(players[f.p]||{}).name||""; g.strokeText(n,x+z/2,y+12); g.fillStyle="#fff"; g.fillText(n,x+z/2,y+12); });
+}
+const fmt=s=>(s/60|0)+":"+String(s%60).padStart(2,"0");
+function renderInfo(){
+  const st=BUILT[G.stage];
+  const ok=G.cells.filter((c,i)=>same(c,st.cells[i])&&(st.cells[i].b||st.cells[i].s)).length;
+  const need=st.cells.filter(c=>c.b||c.s).length;
+  $("info").textContent=STAGES[G.stage].n+"　"+fmt(G.done?G.time:Math.floor((Date.now()-G.begin)/1000))+"　"+Math.floor(ok/need*100)+"%";
+}
+
+/* ---------- sound ---------- */
+let ac=null;
+function beep(f,t=0,d=.08){
+  try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); ac.resume();
+    const o=ac.createOscillator(),v=ac.createGain(),s=ac.currentTime+t; o.type="triangle"; o.frequency.value=f;
+    v.gain.setValueAtTime(.12,s); v.gain.exponentialRampToValueAtTime(.001,s+d); o.connect(v).connect(ac.destination); o.start(s); o.stop(s+d);
+  }catch(e){}
+}
+
+/* ---------- moves (the host is the authority) ---------- */
+function applyMove(pi,m){
+  if(!G||G.done||pi<0) return;
+  const st=BUILT[G.stage];
+  if(!Number.isInteger(m.i)||m.i<0||m.i>=G.cells.length) return;
+  if(m.k==="ping"){ broadcast({t:"ping",i:m.i,p:pi}); addPing(m.i,pi); return; }
+  const c=G.cells[m.i];
+  if(m.k==="erase"){ if(c.s){c.s="";c.c="";} else c.b=""; }
+  else if(m.k==="put"){
+    if(!colorsOf(pi,st.colors).includes(m.c)||!GROUPS.some(g=>g.includes(m.s))) return;
+    const before=c.b+c.s+c.c;
+    if(m.s==="S"){ c.b=m.c; if(c.c===m.c){c.s="";c.c="";} }
+    else { c.s=m.s; c.c=m.c; if(c.b===m.c) c.s=c.c=""; }
+    if(before===c.b+c.s+c.c) return;
+  } else return;
+  if(G.cells.every((x,i)=>same(x,st.cells[i]))){ G.done=true; G.time=Math.floor((Date.now()-G.begin)/1000); }
+  flashes.push({i:m.i,p:pi,t:Date.now()});
+  broadcast(stateMsg({i:m.i,p:pi}));
+  afterChange(m.k);
+}
+function addPing(i,p){ pings.push({i,p,t:Date.now()}); beep(880); beep(1320,.09); }
+function afterChange(kind){
+  beep(kind==="erase"?220:520,0,.06); renderBoard(); renderInfo();
+  if(G.done) showClear();
+}
+function act(i){
+  if(!G||G.done) return;
+  const m={t:"move",i,k:tool.mode,s:GROUPS[tool.group][tool.rot[tool.group]],c:tool.color};
+  if(hostConn){ if(hostConn.open) hostConn.send(m); }
+  else applyMove(myIndex(),m);
+}
+function showClear(){
+  const o=$("overlay"); o.textContent=""; o.classList.remove("hide"); zoom=false;
+  const h=document.createElement("h1"); h.textContent="完成なのだ！";
+  const cv=document.createElement("canvas"); const st=BUILT[G.stage]; drawGrid(cv,st,st.cells,Math.min(innerWidth*.8,innerHeight*.5),false);
+  const p=document.createElement("p"); p.textContent=STAGES[G.stage].n+"　タイム "+fmt(G.time)+"　ヒント "+G.hints+"回";
+  const row=document.createElement("div"); row.className="row";
+  if(!hostConn){
+    const n=document.createElement("button"); n.className="main"; n.textContent="つぎの絵"; n.onclick=()=>{ selected=(G.stage+1)%STAGES.length; startGame(); };
+    const b=document.createElement("button"); b.textContent="絵を選ぶ"; b.onclick=toMenu; row.append(n,b);
+  } else { const w=document.createElement("div"); w.textContent="部屋の主が次の絵を選ぶのを待つのだ"; row.append(w); }
+  o.append(h,cv,p,row);
+  [523,659,784,1047].forEach((f,i)=>beep(f,i*.13,.25));
+}
+
+/* ---------- input ---------- */
+let painting=false,lastCell=-1;
+function cellAt(e){
+  const st=BUILT[G.stage], r=$("board").getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)/r.width*st.w), y=Math.floor((e.clientY-r.top)/r.height*st.h);
+  return x<0||y<0||x>=st.w||y>=st.h?-1:y*st.w+x;
+}
+$("board").addEventListener("pointerdown",e=>{ e.preventDefault(); if(e.button===2) return; painting=true; lastCell=cellAt(e); if(lastCell>=0) act(lastCell); });
+$("board").addEventListener("pointermove",e=>{ if(!painting||tool.mode!=="put") return; const i=cellAt(e); if(i>=0&&i!==lastCell){ lastCell=i; act(i); } });
+addEventListener("pointerup",()=>painting=false);
+addEventListener("pointercancel",()=>painting=false);
+$("board").addEventListener("contextmenu",e=>{ e.preventDefault(); if(tool.mode==="put") pickShape(tool.group); });
+addEventListener("keydown",e=>{
+  if(!G||$("game").classList.contains("hide")) return;
+  const n=+e.key;
+  if(n>=1&&n<=GROUPS.length) pickShape(n-1);
+  else if(e.key==="r"||e.key==="R") pickShape(tool.group);
+  else if(e.key==="e"||e.key==="E"){ tool.mode="erase"; refreshTools(); }
+});
+$("sample").onclick=()=>{
+  const o=$("overlay"),st=BUILT[G.stage]; o.textContent=""; o.classList.remove("hide"); zoom=true;
+  const cv=document.createElement("canvas"); drawGrid(cv,st,st.cells,Math.min(innerWidth*.9,innerHeight*.8),true); o.append(cv);
+};
+$("overlay").onclick=()=>{ if(zoom){ zoom=false; $("overlay").classList.add("hide"); } };
+$("hint").onclick=()=>{ if(!G||G.done) return; if(hostConn){ if(hostConn.open) hostConn.send({t:"hint"}); } else doHint(); };
+function doHint(){ if(!G||G.done||Date.now()<showWrongUntil) return; G.hints++; broadcast(stateMsg()); broadcast({t:"hint"}); showHint(); }
+function showHint(){ showWrongUntil=Date.now()+2000; renderBoard(); }
+setInterval(()=>{ if(G&&!$("game").classList.contains("hide")){ renderInfo(); if(pings.length||flashes.length||showWrongUntil){ renderBoard(); if(Date.now()>showWrongUntil) showWrongUntil=0; } } },100);
+addEventListener("resize",()=>{ if(G&&!$("game").classList.contains("hide")){ renderSample(); renderBoard(); } });
+
+/* ---------- network ---------- */
+const PREFIX="utsushie-puzzle-v1-";
+function broadcast(m){ if(isHost) conns.forEach(c=>{ if(c.open) c.send(m); }); }
+function stateMsg(flash){ return {t:"state",stage:G.stage,cells:G.cells,el:Date.now()-G.begin,done:G.done,time:G.time,hints:G.hints,players,flash}; }
+function sendLobby(){ if(isHost) broadcast({t:"lobby",stage:selected,players}); }
+function startGame(){
+  newGame(selected);
+  if(isHost) broadcast(Object.assign(stateMsg(),{t:"start"}));
+  enterGame();
+}
+function toMenu(){
+  G=null; $("overlay").classList.add("hide"); showGame(false); renderMenu();
+  if(isHost){ broadcast({t:"menu"}); sendLobby(); }
+}
+function leave(msg){
+  const p=peer; peer=null; isHost=false; conns=[]; hostConn=null; myId="me"; players=[{id:"me",name:"きみ"}];
+  if(p) p.destroy();
+  G=null; $("overlay").classList.add("hide"); showGame(false); renderMenu(); $("err").textContent=msg||"";
+}
+function hostRoom(){
+  if(typeof Peer==="undefined"){ $("err").textContent="通信ライブラリを読み込めなかったのだ。ネット接続を確認してほしいのだ。"; return; }
+  const abc="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let code="";
+  for(let i=0;i<5;i++) code+=abc[Math.random()*abc.length|0];
+  isHost=true; myId="host"; players=[{id:"host",name:myName()||"ホスト"}];
+  const p=peer=new Peer(PREFIX+code);
+  $("err").textContent="部屋を準備中なのだ…"; $("code").textContent="";
+  renderMenu();
+  p.on("open",()=>{ if(peer!==p) return; $("err").textContent=""; $("code").textContent=code; });
+  p.on("error",e=>{ if(peer===p&&e.type!=="peer-unavailable") leave("通信エラーなのだ（"+e.type+"）"); });
+  p.on("disconnected",()=>{ if(peer===p&&!p.destroyed) p.reconnect(); });
+  p.on("connection",c=>{
+    c.on("data",m=>{
+      if(peer!==p||!m) return;
+      if(m.t==="hello"){
+        if(players.some(x=>x.id===c.peer)) return;
+        if(players.length>=4){ c.send({t:"full"}); return; }
+        conns.push(c);
+        players.push({id:c.peer,name:String(m.name||"").slice(0,8)||"プレイヤー"+(players.length+1)});
+        c.send({t:"you",id:c.peer}); sendLobby();
+        if(G){ c.send(Object.assign(stateMsg(),{t:"start"})); broadcast(stateMsg()); renderAll(); } else renderMenu();
+        return;
+      }
+      const pi=players.findIndex(x=>x.id===c.peer);
+      if(pi<0) return;
+      if(m.t==="move") applyMove(pi,m);
+      else if(m.t==="hint") doHint();
+    });
+    const gone=()=>{
+      if(peer!==p||!conns.includes(c)) return;
+      conns=conns.filter(x=>x!==c); players=players.filter(x=>x.id!==c.peer); sendLobby();
+      if(G){ broadcast(stateMsg()); renderAll(); } else renderMenu();
+    };
+    c.on("close",gone); c.on("error",gone);
+    c.on("iceStateChanged",s=>{ if(s==="failed"||s==="disconnected"||s==="closed") setTimeout(()=>{ if(!c.open||c.peerConnection&&c.peerConnection.iceConnectionState!=="connected") gone(); },4000); });
+  });
+}
+function joinRoom(){
+  if(typeof Peer==="undefined"){ $("err").textContent="通信ライブラリを読み込めなかったのだ。ネット接続を確認してほしいのだ。"; return; }
+  const code=$("joinCode").value.trim().toUpperCase();
+  if(code.length!==5){ $("err").textContent="5文字の部屋コードを入れるのだ。"; return; }
+  const p=peer=new Peer(); isHost=false; players=[];
+  $("err").textContent="つないでいるのだ…"; $("code").textContent=code; renderMenu();
+  const timer=setTimeout(()=>{ if(peer===p&&myId==="me") leave("部屋につながらなかったのだ。コードを確認してほしいのだ。"); },15000);
+  p.on("error",e=>{ if(peer===p){ clearTimeout(timer); leave(e.type==="peer-unavailable"?"その部屋は見つからないのだ。":"通信エラーなのだ（"+e.type+"）"); } });
+  p.on("open",()=>{
+    if(peer!==p) return;
+    const c=p.connect(PREFIX+code,{reliable:true}); hostConn=c;
+    c.on("open",()=>c.send({t:"hello",name:myName()}));
+    c.on("data",m=>{
+      if(peer!==p||!m) return;
+      if(m.t==="full") leave("この部屋は4人で満員なのだ。");
+      else if(m.t==="you"){ myId=m.id; clearTimeout(timer); $("err").textContent=""; renderMenu(); }
+      else if(m.t==="lobby"){ selected=m.stage; players=m.players; if(!G) renderMenu(); }
+      else if(m.t==="menu"){ G=null; $("overlay").classList.add("hide"); showGame(false); renderMenu(); }
+      else if(m.t==="start"||m.t==="state"){
+        const was=G, redo=!was||players.length!==m.players.length||players.some((x,i)=>x.id!==m.players[i].id);
+        players=m.players;
+        G={stage:m.stage,cells:m.cells,begin:Date.now()-m.el,done:m.done,time:m.time,hints:m.hints};
+        if(m.t==="start"){ enterGame(); if(G.done) showClear(); return; }
+        if(!was) return;
+        if(m.flash) flashes.push({i:m.flash.i,p:m.flash.p,t:Date.now()});
+        if(redo) renderAll();
+        if(m.flash){ afterChange("put"); }
+      }
+      else if(m.t==="ping") addPing(m.i,m.p);
+      else if(m.t==="hint") showHint();
+    });
+    c.on("close",()=>{ if(peer===p) leave("部屋との接続が切れたのだ。"); });
+  });
+}
+$("host").onclick=hostRoom;
+$("join").onclick=joinRoom;
+$("leave").onclick=()=>leave();
+$("copy").onclick=()=>{
+  const url=location.href.split("#")[0]+"#"+$("code").textContent;
+  navigator.clipboard?.writeText(url).then(()=>{ $("err").textContent="コピーしたのだ。"; },()=>{ $("err").textContent=url; });
+};
+$("start").onclick=startGame;
+$("back").onclick=()=>{ if(hostConn) leave(); else toMenu(); };
+if(/^#[A-Za-z0-9]{5}$/.test(location.hash)){ $("joinCode").value=location.hash.slice(1).toUpperCase(); $("err").textContent="なまえを入れて「部屋に入る」を押すのだ。"; }
+renderMenu();
+</script>
+</body>
+</html>
