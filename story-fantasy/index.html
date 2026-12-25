@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#0d0f1f;color:#fff;font-family:system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;user-select:none;-webkit-user-select:none}
-#app{max-width:520px;margin:0 auto;padding:8px;min-height:100vh;position:relative}
+#app{max-width:960px;margin:0 auto;padding:4px;min-height:100vh;position:relative}
 button{font:inherit;border:2px solid #8d93d6;border-radius:10px;background:#242a55;color:#fff;padding:8px 12px;cursor:pointer}
 button:disabled{opacity:.4;cursor:default}
 button.sel,button.main{border-color:#ffd66b;background:#4a3b1a}
@@ -20,10 +20,10 @@ canvas{image-rendering:pixelated;display:block;margin:0 auto}
 #title .row{flex-direction:column;margin-top:20px}
 #title button{width:220px}
 #hud{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
-#map{width:100%;max-width:min(100%,56vh);border-radius:10px;touch-action:none}
+#map{width:100%;max-width:min(100%,calc(100vh - 250px));border-radius:10px;touch-action:none}
 #pad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,46px);gap:4px;justify-content:center;margin-top:6px}
 #pad button{padding:0;font-size:20px;touch-action:none}
-#talk{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;width:min(504px,96vw);min-height:130px;z-index:5;cursor:pointer;line-height:1.7;box-shadow:0 0 30px #000}
+#talk{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;width:min(860px,96vw);min-height:130px;z-index:5;cursor:pointer;line-height:1.7;box-shadow:0 0 30px #000}
 #talk b{color:#ffd66b}
 #talk .row{margin-top:8px}
 #veil{position:fixed;inset:0;z-index:4}
@@ -39,6 +39,28 @@ canvas{image-rendering:pixelated;display:block;margin:0 auto}
 .pm.turn{border-color:#ffd66b}
 .pm.down{opacity:.45}
 #log{font-size:14px;line-height:1.5;height:6.2em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#btns{margin-top:6px}
+/* wide screens: the map fills the height and the buttons sit beside it */
+@media (min-width:640px) and (orientation:landscape){
+ #app{max-width:none}
+ #field:not(.hide){display:grid;grid-template-columns:auto 210px;grid-template-rows:auto auto auto 1fr;column-gap:12px;justify-content:center;align-items:start}
+ #hud{grid-column:1/3}
+ #map{grid-column:1;grid-row:2/5;width:min(calc(100vh - 40px),calc(100vw - 240px));max-width:none}
+ #btns,#pad,#menu{grid-column:2}
+ #menu{max-height:40vh;overflow:auto;font-size:13px}
+ #battle{max-width:960px;margin:0 auto}
+ #foes{min-height:48vh}
+}
+@media (max-height:500px) and (orientation:landscape){
+ #foes{min-height:0;padding:4px}
+ #party{margin:4px 0}
+ #log{height:4.6em;margin:4px 0;padding:4px 10px}
+}
+@media (min-width:900px) and (min-height:600px){
+ body{font-size:19px}
+ #log,.pm,.foe{font-size:18px}
+ #cmd button{padding:12px 22px}
+}
 </style>
 </head>
 <body>
@@ -53,8 +75,8 @@ canvas{image-rendering:pixelated;display:block;margin:0 auto}
 
   <div id="field" class="hide">
     <div id="hud"><span id="place"></span><span id="gold"></span></div>
-    <canvas id="map" width="352" height="352"></canvas>
-    <div class="row" style="margin-top:6px"><button id="menuBtn">つよさ・どうぐ</button><button id="soundBtn">音：ON</button></div>
+    <canvas id="map" width="704" height="704"></canvas>
+    <div class="row" id="btns"><button id="menuBtn">つよさ・どうぐ</button><button id="soundBtn">音：ON</button><button id="fullBtn">全画面</button></div>
     <div id="pad">
       <span></span><button data-d="0,-1">▲</button><span></span>
       <button data-d="-1,0">◀</button><button id="ok">話す</button><button data-d="1,0">▶</button>
@@ -217,6 +239,7 @@ const walkable=t=>".,<>".includes(t);
 function draw(){
   if(!S) return;
   const g=$("map").getContext("2d"), th=map().theme, rows=map().rows, H=rows.length, W=rows[0].length, V=11, z=32;
+  g.setTransform(2,0,0,2,0,0);
   const cx=Math.max(0,Math.min(W-V,S.x-5)), cy=Math.max(0,Math.min(H-V,S.y-5));
   for(let j=0;j<V;j++) for(let i=0;i<V;i++){
     const x=cx+i,y=cy+j, t=thing(x,y), px=i*z, py=j*z;
@@ -420,7 +443,7 @@ async function battle(ids){
   $("field").classList.add("hide"); $("battle").classList.remove("hide"); $("foes").textContent=""; $("log").textContent=""; $("cmd").textContent="";
   B={boss:!!FOES[ids[0]].boss,turn:0,foes:ids.map((id,i)=>{
     const d=FOES[id], f={id,d,hp:d.hp,label:d.n+(ids.filter(x=>x===id).length>1?"ABC"[i]:"")};
-    f.el=el("div",undefined,"foe"); const cv=document.createElement("canvas"); cv.width=cv.height=96; cv.style.width=cv.style.height=(d.boss?150:88)+"px"; sprite(cv.getContext("2d"),id,0,0,96);
+    f.el=el("div",undefined,"foe"); const cv=document.createElement("canvas"); cv.width=cv.height=96; cv.style.width=cv.style.height=Math.round((d.boss?150:88)*Math.max(1,Math.min(2.2,innerHeight/450,innerWidth/(ids.length*130))))+"px"; sprite(cv.getContext("2d"),id,0,0,96);
     const bar=el("div",undefined,"bar"); bar.append(el("i")); f.el.append(cv,el("div",f.label),bar); $("foes").append(f.el); return f;
   })};
   music(B.boss?"boss":"battle");
@@ -531,6 +554,11 @@ setInterval(()=>{
   if(path.length){ lastMove=now; move(...path.shift()); }
   else if(held){ lastMove=now; move(...held); }
 },40);
+
+/* full screen (not offered where the browser has no support, such as iPhone) */
+if(!document.documentElement.requestFullscreen) $("fullBtn").classList.add("hide");
+$("fullBtn").onclick=()=>{ (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{}); };
+document.addEventListener("fullscreenchange",()=>{ $("fullBtn").textContent=document.fullscreenElement?"全画面を解除":"全画面"; });
 
 /* ---------- title ---------- */
 function toTitle(){ mode="title"; music(""); $("field").classList.add("hide"); $("title").classList.remove("hide"); $("cont").disabled=!load(); }
