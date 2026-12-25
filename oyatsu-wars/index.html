@@ -6,12 +6,13 @@
 <title>おやつ大合戦</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:#fff3dd;color:#3a2a2a;font-family:system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;user-select:none;-webkit-user-select:none}
+body{margin:0;background:#fff3dd radial-gradient(#ffdfb0 3px,transparent 4px) 0 0/34px 34px;color:#3a2a2a;font-family:system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;user-select:none;-webkit-user-select:none}
 button,input{font:inherit;border-radius:12px;border:2px solid #3a2a2a;background:#fff;color:#3a2a2a;padding:8px 12px}
 button{cursor:pointer;touch-action:manipulation}
 button:disabled{opacity:.4;cursor:default}
-button.main{background:#ff9a4d;font-weight:bold}
-button.big{font-size:18px;padding:11px 20px}
+button.main{background:linear-gradient(#ffc06a,#ff8a3d);font-weight:bold}
+button.big{font-size:18px;padding:11px 20px;box-shadow:0 4px 0 #3a2a2a55}
+button:not(:disabled):active{transform:translateY(2px);box-shadow:none}
 button.sel{background:#ffe066}
 button.red{background:#ffb3b3} button.blue{background:#b3d4ff}
 .hide{display:none!important}
@@ -28,7 +29,10 @@ h3{margin:12px 0 4px}
 .code{font-size:36px;font-weight:bold;letter-spacing:6px}
 .stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
-.chara{display:flex;flex-direction:column;align-items:center;padding:3px;border-width:4px;min-height:86px;justify-content:center}
+.chara{display:flex;flex-direction:column;align-items:center;padding:3px;border-width:4px;min-height:86px;justify-content:center;box-shadow:0 3px 0 #3a2a2a33}
+.chara.r0{background:linear-gradient(#fff,#e6ebf2)} .chara.r1{background:linear-gradient(#fff,#cdeeff)} .chara.r2{background:linear-gradient(#fffdf0,#ffe28a)} .chara.r3{background:linear-gradient(135deg,#ffe3f7,#fff7c2 45%,#d8f6ff 75%,#ecd9ff);box-shadow:0 0 10px #ff6fd8aa}
+.chara.sel{outline:4px solid #ff8a3d;outline-offset:-1px}
+.banner{width:100%;max-width:720px;height:auto;border:3px solid #3a2a2a;border-radius:18px;box-shadow:0 5px 0 #3a2a2a33;display:block;margin:6px auto 10px}
 .chara small{font-size:11px;line-height:1.2}
 .chara.locked{font-size:28px;opacity:.35}
 .pop{animation:pop .4s backwards}
@@ -41,14 +45,17 @@ h3{margin:12px 0 4px}
 #field{flex:1;min-height:0;width:100%;touch-action:none;display:block}
 #bottom{display:flex;gap:6px;padding:6px;justify-content:center;align-items:stretch;padding-bottom:max(6px,env(safe-area-inset-bottom))}
 #cards{display:grid;grid-template-columns:repeat(8,minmax(0,70px));gap:4px;flex:1;justify-content:center}
-.card{position:relative;padding:2px 0;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.card{position:relative;padding:2px 0;overflow:hidden;display:flex;flex-direction:column;align-items:center;background:linear-gradient(#fffdf6,#ffe3b8);border-width:3px}
+.card.r2{background:linear-gradient(#fffdf0,#ffdf6a)} .card.r3{background:linear-gradient(135deg,#ffd6f2,#fff2a8,#c9f0ff)}
 .card:disabled{opacity:.55}
 .card canvas{max-width:100%;height:auto!important}
 .card span{font-size:12px;font-weight:bold}
 .card i{position:absolute;left:0;bottom:0;width:100%;background:#0008}
 #side{display:flex;flex-direction:column;gap:4px;width:128px}
 #side button{flex:1;font-size:12px;padding:4px;font-weight:bold}
-#wallet{background:#8fe388} #cannon{background:#ffd34d}
+#wallet{background:linear-gradient(#c4f7bd,#6fd468)} #cannon{background:linear-gradient(#ffe98a,#ffb92e)}
+#cannon:not(:disabled){animation:ready .8s infinite alternate}
+@keyframes ready{to{box-shadow:0 0 14px 4px #ffe066;filter:brightness(1.15)}}
 @media (max-width:700px){
  #bottom{flex-direction:column}
  #cards{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -58,6 +65,36 @@ h3{margin:12px 0 4px}
 #overlay{position:fixed;inset:0;background:#000b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;z-index:5}
 #overlay .panel{color:#3a2a2a;background:#fff3dd;max-width:480px}
 #overlay h1{color:#ffe066}
+button.rainbow:not(:disabled){background:linear-gradient(100deg,#ff9ac4,#ffe066,#9be8a0,#8fd3ff,#d2a8ff);background-size:200% 100%;animation:flow 2s linear infinite}
+@keyframes flow{to{background-position:200% 0}}
+.gstage{position:fixed;inset:0;z-index:10;background:radial-gradient(#5a3a7a,#1c1030);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;overflow:hidden}
+.gstage h1{margin:0;color:#ffe066}
+.gstage.open.b3{background:radial-gradient(#ffb84d,#8a2a7a 55%,#1c1030)} .gstage.open.b2{background:radial-gradient(#b08a30,#3a2050 60%,#1c1030)}
+.gsum{font-weight:bold}
+.capsule{width:150px;height:150px;border-radius:50%;border:6px solid #fff;background:linear-gradient(#cfd8e8 49%,#fff 49% 53%,#8d99ae 53%);box-shadow:0 0 40px #fff6;animation:shake .35s infinite}
+.capsule.c1{background:linear-gradient(#8fd3ff 49%,#fff 49% 53%,#3a8fd0 53%)} .capsule.c2{background:linear-gradient(#ffe066 49%,#fff 49% 53%,#e8a020 53%);box-shadow:0 0 60px #ffd34d} .capsule.c3{background:conic-gradient(#ff6fd8,#ffe066,#6ee7a0,#5ecbff,#b58cf0,#ff6fd8);box-shadow:0 0 90px #ff9ae8}
+@keyframes shake{25%{transform:rotate(-14deg)}75%{transform:rotate(14deg)}}
+.gcards{display:grid;grid-template-columns:repeat(5,minmax(0,100px));gap:8px;justify-content:center;width:100%;max-height:62vh;overflow:auto;padding:6px;color:#3a2a2a}
+.gcards.one{grid-template-columns:200px} .gcards.one small{font-size:18px}
+.gcards.many{grid-template-columns:repeat(auto-fill,minmax(62px,1fr));grid-auto-rows:max-content;align-content:start;max-width:900px;gap:4px}
+.gcards.many .chara{min-height:96px;justify-content:flex-start;border-width:3px} .gcards.many small{font-size:9px}
+.gcards .chara{position:relative;color:#3a2a2a;padding:4px 1px}
+.gcards .chara.new::after{content:"NEW";position:absolute;top:-3px;left:-3px;background:#e8343f;color:#fff;font-size:10px;font-weight:bold;border-radius:8px;padding:1px 5px}
+.confetti{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;animation:fall linear forwards;pointer-events:none}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+.party canvas{animation:hop .5s infinite alternate ease-out}
+@keyframes hop{to{transform:translateY(-12px)}}
+.thumb{width:100%;max-width:480px;height:auto;border:3px solid #3a2a2a;border-radius:14px;margin-top:4px}
+.stats{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;max-width:340px;margin:8px auto;font-size:14px}
+.stats span{height:12px;background:#0002;border-radius:6px;overflow:hidden} .stats i{display:block;height:100%;border-radius:6px} .stats em{font-style:normal;font-weight:bold;text-align:right}
+#menu>*{animation:rise .25s backwards}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.head button{white-space:nowrap}
+@media (max-height:500px){
+ .gstage{gap:4px;padding:6px} .gstage h1{font-size:24px} .gcards{max-height:58vh}
+ .gcards.one{grid-template-columns:120px} .gcards:not(.many):not(.one){grid-template-columns:repeat(10,minmax(0,70px));gap:4px}
+ #bottom{padding:3px} .card{padding:0} .card canvas{width:36px!important}
+}
 </style>
 </head>
 <body>
@@ -71,6 +108,7 @@ h3{margin:12px 0 4px}
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
 <script src="data.js"></script>
 <script src="art.js"></script>
+<script src="scene.js"></script>
 <script src="sim.js"></script>
 <script src="game.js"></script>
 <script src="ui.js"></script>

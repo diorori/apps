@@ -100,5 +100,5 @@ WORLDS.forEach((w,wi)=>STAGE_NAMES.forEach((sn,si)=>{
   if(si>=3) waves.push({e:pick(3),at:60,every:20,n:999});
   if(si>=4) waves.push({e:pick(4),at:80,every:24,n:999});
   STAGES.push({world:wi,name:w.n+" "+(si+1)+"「"+STAGE_NAMES[si]+"」",waves,mult:Math.pow(1.062,i),
-    baseHp:Math.round(1500*Math.pow(1.085,i)),boss:si===5?w.boss:si===3&&wi>0?WORLDS[wi-1].boss:null,first:si===5?150:40,coins:300+100*i});
+    baseHp:Math.round(1500*Math.pow(1.085,i)),boss:si===5?w.boss:si===3&&wi>0?WORLDS[wi-1].boss:null,first:si===5?1000:300,coins:300+100*i});
 }));
