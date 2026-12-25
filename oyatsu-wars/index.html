@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>おやつ大合戦</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#fff3dd;color:#3a2a2a;font-family:system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;user-select:none;-webkit-user-select:none}
+button,input{font:inherit;border-radius:12px;border:2px solid #3a2a2a;background:#fff;color:#3a2a2a;padding:8px 12px}
+button{cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:#ff9a4d;font-weight:bold}
+button.big{font-size:18px;padding:11px 20px}
+button.sel{background:#ffe066}
+button.red{background:#ffb3b3} button.blue{background:#b3d4ff}
+.hide{display:none!important}
+#menu{max-width:760px;margin:0 auto;padding:10px;text-align:center}
+h1{color:#e8663c;font-size:clamp(30px,9vw,52px);margin:12px 0 0;-webkit-text-stroke:1px #3a2a2a}
+h3{margin:12px 0 4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:10px 0}
+.col{display:flex;flex-direction:column;gap:8px;max-width:340px;margin:12px auto}
+.logo{display:flex;justify-content:center;align-items:flex-end}
+.head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px}
+.panel{background:#fff9;border:2px solid #d9b98a;border-radius:14px;padding:10px;margin:8px 0}
+.note{font-size:14px;opacity:.8}
+.warn{color:#c0262d;min-height:1.3em;word-break:break-all}
+.code{font-size:36px;font-weight:bold;letter-spacing:6px}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
+.chara{display:flex;flex-direction:column;align-items:center;padding:3px;border-width:4px;min-height:86px;justify-content:center}
+.chara small{font-size:11px;line-height:1.2}
+.chara.locked{font-size:28px;opacity:.35}
+.pop{animation:pop .4s backwards}
+@keyframes pop{from{transform:scale(0) rotate(-30deg)}}
+#battle{position:fixed;inset:0;display:flex;flex-direction:column;background:#3a2a2a}
+#top{display:flex;gap:6px;align-items:center;padding:4px 6px;color:#fff;font-size:13px}
+#top button{padding:4px 10px}
+#who{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#money{font-weight:bold;color:#ffe066;font-size:16px;white-space:nowrap}
+#field{flex:1;min-height:0;width:100%;touch-action:none;display:block}
+#bottom{display:flex;gap:6px;padding:6px;justify-content:center;align-items:stretch;padding-bottom:max(6px,env(safe-area-inset-bottom))}
+#cards{display:grid;grid-template-columns:repeat(8,minmax(0,70px));gap:4px;flex:1;justify-content:center}
+.card{position:relative;padding:2px 0;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.card:disabled{opacity:.55}
+.card canvas{max-width:100%;height:auto!important}
+.card span{font-size:12px;font-weight:bold}
+.card i{position:absolute;left:0;bottom:0;width:100%;background:#0008}
+#side{display:flex;flex-direction:column;gap:4px;width:128px}
+#side button{flex:1;font-size:12px;padding:4px;font-weight:bold}
+#wallet{background:#8fe388} #cannon{background:#ffd34d}
+@media (max-width:700px){
+ #bottom{flex-direction:column}
+ #cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #side{flex-direction:row;width:auto}
+ #side button{padding:12px 4px;font-size:14px}
+}
+#overlay{position:fixed;inset:0;background:#000b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;z-index:5}
+#overlay .panel{color:#3a2a2a;background:#fff3dd;max-width:480px}
+#overlay h1{color:#ffe066}
+</style>
+</head>
+<body>
+<div id="menu"></div>
+<div id="battle" class="hide">
+  <div id="top"><button id="quit">やめる</button><span id="who"></span><span id="money"></span><button id="follow" class="sel">自動で追う</button></div>
+  <canvas id="field"></canvas>
+  <div id="bottom"><div id="cards"></div><div id="side"><button id="wallet"></button><button id="cannon"></button></div></div>
+</div>
+<div id="overlay" class="hide"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script src="data.js"></script>
+<script src="art.js"></script>
+<script src="sim.js"></script>
+<script src="game.js"></script>
+<script src="ui.js"></script>
+<script src="net.js"></script>
+</body>
+</html>
