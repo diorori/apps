@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ストーリーファンタジー</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0d0f1f;color:#fff;font-family:system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;user-select:none;-webkit-user-select:none}
+#app{max-width:520px;margin:0 auto;padding:8px;min-height:100vh;position:relative}
+button{font:inherit;border:2px solid #8d93d6;border-radius:10px;background:#242a55;color:#fff;padding:8px 12px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button.sel,button.main{border-color:#ffd66b;background:#4a3b1a}
+.hide{display:none!important}
+.box{background:#171a38;border:2px solid #8d93d6;border-radius:12px;padding:10px;margin:8px 0}
+.row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+canvas{image-rendering:pixelated;display:block;margin:0 auto}
+#title{text-align:center;padding-top:8vh}
+#title h1{font-size:clamp(28px,8vw,44px);color:#ffd66b;margin:8px 0;text-shadow:0 0 18px #ffb300}
+#title .row{flex-direction:column;margin-top:20px}
+#title button{width:220px}
+#hud{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
+#map{width:100%;max-width:min(100%,56vh);border-radius:10px;touch-action:none}
+#pad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,46px);gap:4px;justify-content:center;margin-top:6px}
+#pad button{padding:0;font-size:20px;touch-action:none}
+#talk{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;width:min(504px,96vw);min-height:130px;z-index:5;cursor:pointer;line-height:1.7;box-shadow:0 0 30px #000}
+#talk b{color:#ffd66b}
+#talk .row{margin-top:8px}
+#veil{position:fixed;inset:0;z-index:4}
+#foes{display:flex;justify-content:center;gap:10px;align-items:flex-end;min-height:190px;background:linear-gradient(#1b2050,#2d2546);border-radius:12px;padding:10px}
+.foe{text-align:center;font-size:12px}
+.foe.dead{visibility:hidden}
+.hit{animation:hit .3s}
+@keyframes hit{25%{transform:translateX(-7px);filter:brightness(3)}75%{transform:translateX(7px)}}
+.bar{height:6px;background:#000;border-radius:3px;overflow:hidden;margin-top:2px}
+.bar i{display:block;height:100%;background:#6ee07a}
+#party{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.pm{border:2px solid #555b99;border-radius:10px;padding:4px 6px;font-size:13px;background:#171a38}
+.pm.turn{border-color:#ffd66b}
+.pm.down{opacity:.45}
+#log{font-size:14px;line-height:1.5;height:6.2em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="title">
+    <canvas id="logo" width="96" height="32" style="width:288px"></canvas>
+    <h1>ストーリー<br>ファンタジー</h1>
+    <div>― 星灯りの物語 ―</div>
+    <div class="row"><button id="newGame" class="main">はじめから</button><button id="cont">つづきから</button></div>
+    <p style="font-size:13px;opacity:.7">移動：矢印キー・WASD・画面のボタン・行きたい場所をタップ<br>会話：タップ か Enter</p>
+  </div>
+
+  <div id="field" class="hide">
+    <div id="hud"><span id="place"></span><span id="gold"></span></div>
+    <canvas id="map" width="352" height="352"></canvas>
+    <div class="row" style="margin-top:6px"><button id="menuBtn">つよさ・どうぐ</button><button id="soundBtn">音：ON</button></div>
+    <div id="pad">
+      <span></span><button data-d="0,-1">▲</button><span></span>
+      <button data-d="-1,0">◀</button><button id="ok">話す</button><button data-d="1,0">▶</button>
+      <span></span><button data-d="0,1">▼</button><span></span>
+    </div>
+    <div id="menu" class="box hide"></div>
+  </div>
+
+  <div id="battle" class="hide">
+    <div id="foes"></div>
+    <div id="party"></div>
+    <div class="box" id="log"></div>
+    <div class="row" id="cmd"></div>
+  </div>
+
+  <div id="veil" class="hide"></div>
+  <div id="talk" class="box hide"></div>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{ const e=document.createElement(tag); if(text!==undefined) e.textContent=text; if(cls) e.className=cls; return e; };
+const rnd=n=>Math.random()*n|0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms*SPEED));
+let SPEED=1;
+
+/* ---------- pixel art (original) ---------- */
+const PAL={k:"#1b1b2e",w:"#ffffff",s:"#f6c9a0",h:"#8a4b2a",r:"#d9453f",b:"#3d6fe0",g:"#3fa65a",G:"#2b6e40",y:"#ffd66b",p:"#a45bd1",P:"#5c2f80",o:"#f08a3c",c:"#7fe3ff",a:"#9aa0b5",A:"#62677d",d:"#8b6340",m:"#ff8fbd"};
+const ART={
+ luka:["....hhhh....","...hhhhhh...","..hhhhhhhh..","..hsssssSh..","..sksssksk..","...ssssss...","....rrrr....","..bbbrrbbb.y","..sbbbbbbsyy","...bbbbbb..y","...kk..kk...","..kkk..kkk.."],
+ mina:["....gggg....","...gggggg...","..ggyyyygg..","..gysssssg..","..ysksssky..","..yssssssy..","....gggg....","..sggGGggs.d","..s.gggg.sd.","....gggg..d.","....s..s....","...dd..dd..."],
+ garo:["....aaaa....","...aaaaaa...","..aaAAAAaa..","..aassssaa..","...ksssk....","...wwwwww...","..AwwwwwwA..",".aaAAwwAAaa.","aaAAAAAAAAaa","..AAAAAAAA..","...AA..AA...","..kkk..kkk.."],
+ elder:["....wwww....","...wwwwww...","..wsssssw...","..skssssk...","..sswwwss...","...wwwwww...","..ppwwwwpp..",".pppppppppp.",".sppppppppsd","..pppppppp.d","..pppppppp.d","...kk..kk..d"],
+ kid:["............","....oooo....","...oooooo...","..osssssso..","...ksssks...","...ssmmss...","....yyyy....","..syyyyyys..","....yyyy....","....bbbb....","....k..k....","............"],
+ shop:["....rrrr....","...rrrrrr...","..wwwwwwww..","..hsssssh...","...ksssks...","...shhhhs...","....wwww....","..gwwwwwwg..","..swwwwwws..","...wwwwww...","...dd..dd...","..kk....kk.."],
+ slime:["............","............",".....cc.....","....cccc....","...cwccccc..","..cwccccccc.","..cckccckcc.",".ccckccckccc",".cccccccccc.",".bcccmmcccb.","..bbbbbbbb..","............"],
+ bat:["............","k..........k","kk...PP...kk","kPk.PPPP.kPk","kPPkPrPrkPPk","kPPPPPPPPPPk",".kPPPwwPPPk.","..kk.PP.kk..",".....kk.....","............","............","............"],
+ shroom:["....rrrr....","..rrwwrrrr..",".rrrwwrrwwr.","rwwrrrrrwwrr","rwwrrrrrrrrr",".ssssssssss.","...sksskss..","...ssssss...","...sskkss...","..ssssssss..","..dd....dd..","............"],
+ deer:["d.d......d.d",".dd.d..d.dd.","..ddd..ddd..","....dGGd....","...GGGGGG...","..GrGGGGrG..","..GGGGGGGG..","...GGkkGG...",".GGGGGGGGGG.","GGGGgGGgGGGG",".GG.GG.GG.GG",".kk.kk.kk.kk"],
+ rat:["............",".aa....aa...","aAAa..aAAa..","aAAaaaaAAa..",".aaaaaaaa...","aarkaaarkaa.","aaaaaaaaaaa.",".aaawwaaaa..","..AAAAAAAAm.",".AAAAAAAAAAm",".kk.....kk.m","..........mm"],
+ wisp:["......c.....",".....cc.....","....ccc..c..","...ccccc.c..","..ccwwcccc..",".ccwwwwccc..",".cwkwwkwwc..",".cwwwwwwwc..",".ccwwkkwcc..","..ccwwwcc...","...ccccc....","............"],
+ golem:["....aaaa....","...aAAAAa...","...ayAAya...","aa.aAAAAa.aa","aAAaaaaaaAAa","aAAAAyyAAAAa","aAAaAyyAaAAa","aa.aAAAAa.aa","AA.aaaaaa.AA","...aAa.aAa..","..aAAa.aAAa.","..AAAA.AAAA."],
+ knight:["....kkkk....","...kPPPPk...","..kPrPPrPk..","..kPPPPPPk..","...kkkkkk..a","..PPkkkkPP.a",".PPPPPPPPPPa",".kPPkPPkPPka","..kPPPPPPk.y","...PPPPPP...","...kk..kk...","..kkk..kkk.."],
+ book:["............","............",".dddd..dddd.","dwwwwddwwwwd","dwkkwddwkkwd","dwwwwddwwwwd","dwrwwddwwrwd","dwwkkddkkwwd","dwkwkddkwkwd","dwwwwddwwwwd",".dddddddddd.","............"],
+ nocto:["....y..y....","....yyyy....","...kPPPPk...","..kPsssSPk..","..kPrssrPk..","..kPssssPk..","...kPkkPk...",".PkPPyyPPkP.","PPPPPPPPPPPP","kPPPPyyPPPPk",".kPPPPPPPPk.","..kkkkkkkk.."]
+};
+function sprite(g,name,x,y,size){
+  const u=size/12;
+  ART[name].forEach((row,j)=>{ for(let i=0;i<12;i++){ const c=PAL[row[i]]||(row[i]==="S"?PAL.s:null); if(c){ g.fillStyle=c; g.fillRect(x+i*u,y+j*u,u+.5,u+.5); } } });
+}
+
+/* ---------- data ---------- */
+const HEROES={
+ luka:{n:"ルカ",hp:[46,9],mp:[14,2],atk:[10,2.2],def:[5,1.5],skills:[{n:"灯火斬り",mp:3,lv:1,type:"one",mul:1.8},{n:"星のきらめき",mp:8,lv:5,type:"all",mul:1.3}]},
+ mina:{n:"ミーナ",hp:[36,7],mp:[22,3],atk:[8,2],def:[4,1.2],skills:[{n:"いやし",mp:4,lv:1,type:"heal",pow:32},{n:"矢の雨",mp:6,lv:4,type:"all",mul:1.1},{n:"よびもどし",mp:10,lv:6,type:"revive"}]},
+ garo:{n:"ガロ",hp:[66,11],mp:[10,2],atk:[12,2.4],def:[8,2],skills:[{n:"大盾",mp:3,lv:1,type:"guard"},{n:"岩砕き",mp:5,lv:1,type:"one",mul:2.3}]}
+};
+const FOES={
+ slime:{n:"しずくスライム",hp:22,atk:11,def:2,exp:9,g:7}, bat:{n:"よいやみコウモリ",hp:18,atk:13,def:1,exp:10,g:8}, shroom:{n:"おこりんぼダケ",hp:32,atk:12,def:3,exp:13,g:10},
+ rat:{n:"岩かじり",hp:55,atk:22,def:7,exp:26,g:18}, wisp:{n:"まよい火",hp:44,atk:25,def:3,exp:28,g:19},
+ knight:{n:"影の騎士",hp:105,atk:37,def:12,exp:60,g:40}, book:{n:"書架の魔物",hp:85,atk:39,def:8,exp:55,g:36},
+ deer:{n:"くもった森の主",hp:280,atk:19,def:5,exp:110,g:90,boss:1,big:"大角の突進"},
+ golem:{n:"洞の守り岩",hp:800,atk:32,def:12,exp:260,g:180,boss:1,big:"地ならし"},
+ nocto:{n:"夜の司書ノクト",hp:1600,atk:45,def:14,exp:0,g:0,boss:1,big:"忘却の頁"}
+};
+const ITEMS={herb:{n:"薬草",price:10,hp:40},herb2:{n:"上薬草",price:35,hp:100},dew:{n:"星のしずく",price:40,mp:20}};
+const WEAPON=[0,70,220,480], ARMOR=[0,60,190,420];
+
+/* map legend: # wall  . floor  , grass with monsters  ~ water  H house  * lamp (heal and save)
+   < back  > forward  B boss  c chest  p memory page  other letters: people */
+const MAPS={
+ village:{name:"ともしび村",theme:{wall:"#2f6b3c",floor:"#8fbf6a",grass:"#76ad57"},foes:[],next:"forest",
+  rows:["###############","#..HHH....HHH.#","#..HHH....HHH.#","#...E......S..#","#.............#","#....*........#","#.............>","#..~~~....K...#","#..~~~........#","#..~~~....HH..#","#.........HH..#","#...c.........#","###############"]},
+ forest:{name:"ささやきの森",theme:{wall:"#1f4d33",floor:"#86a862",grass:"#5c8f46"},foes:["slime","bat","shroom"],next:"cave",boss:"deer",
+  rows:["###############","#,,,,###,,,,pc#","#,##,###,###,,#","#,##,,,,,###,##","#,####,####,,##","<..M#,,,##,,###","#.*.#,####,####","#...#,,,,,,,,,#","##,##,#######,#","#c,,,,###,,,,,#","#,,####,,,#B###","#,,,,,,,##...>#","###############"]},
+ cave:{name:"こだまの洞",theme:{wall:"#3a3348",floor:"#8b7d8e",grass:"#6e6276"},foes:["rat","wisp"],next:"tower",boss:"golem",
+  rows:["###############","#c,,,#,,,,,,,,#","###,,#,####~~,#","#,,,,#,,,,#~~,#","#,#######,#~~,#","#,,,,,,,,,,,,,#","####,##,#####,#","<..G,##,,,,#,,#","#.*.,#####,#,##","##,,,#c,,,,#,,#","#p,###,#####B##","#,,,,,,#####.>#","###############"]},
+ tower:{name:"夜の書庫塔",theme:{wall:"#241c46",floor:"#5b4f8c",grass:"#483d77"},foes:["knight","book"],boss:"nocto",
+  rows:["###############","#####..B..#####","#####.....#####","#c####,,,####p#","#,,,,,,,,,,,,,#","#,###########,#","#,,,,,,#,,,,,,#","####c,,#,,c####","#,,,,,###,,,,,#","#,####,,,####,#","#,,,,,,#,,,,,,#","<.*,,,,,,,,,,##","###############"]}
+};
+const PAGES={forest:"古い頁『弟は、星を見るのが好きだった。熱を出した夜も、窓を開けてくれとせがんだ』",
+  cave:"古い頁『私は灯を消せなかった。だから弟は眠れず、そのまま冬を越せなかった。そう思えてならない』",
+  tower:"古い頁『つらい記憶が消えれば、誰も泣かずにすむ。星灯を割れば、人は忘れられるはずだ』"};
+
+/* ---------- state ---------- */
+let S=null, mode="title", talkQ=null, path=[], busy=false;
+const SAVE="story-fantasy-save-v1";
+function newState(){ return {map:"village",x:4,y:6,dir:1,lv:1,exp:0,gold:30,party:[],items:{herb:3,herb2:0,dew:0},wp:0,ar:0,flags:{},opened:{}}; }
+function maxOf(id,k){ const h=HEROES[id]; let v=Math.floor(h[k][0]+h[k][1]*(S.lv-1)); if(k==="atk") v+=S.wp*5; if(k==="def") v+=S.ar*4; return v; }
+function join(id){ S.party.push({id,hp:maxOf(id,"hp"),mp:maxOf(id,"mp")}); }
+function healAll(){ S.party.forEach(m=>{ m.hp=maxOf(m.id,"hp"); m.mp=maxOf(m.id,"mp"); }); }
+function save(){ try{ localStorage.setItem(SAVE,JSON.stringify(S)); }catch(e){} }
+function load(){ try{ const v=JSON.parse(localStorage.getItem(SAVE)); return v&&v.party&&MAPS[v.map]?v:null; }catch(e){ return null; } }
+const needExp=()=>Math.floor(22*Math.pow(S.lv,1.55));
+const pagesHeld=()=>["forest","cave","tower"].filter(k=>S.flags["page_"+k]).length;
+
+/* ---------- sound ---------- */
+let ac=null, soundOn=true, musicTimer=null, musicName="", step=0;
+function tone(f,d=.1,type="square",vol=.05,delay=0){
+  if(!soundOn) return;
+  try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); ac.resume();
+    const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+delay; o.type=type; o.frequency.value=f;
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t+d);
+  }catch(e){}
+}
+const hz=n=>440*Math.pow(2,(n-69)/12);
+const SONGS={
+ village:{ms:260,type:"triangle",mel:[72,0,76,79,77,0,76,74,72,0,74,76,74,0,0,0,69,0,72,76,74,0,72,71,72,0,0,0,67,0,0,0],bass:[48,55,53,55,45,52,50,55]},
+ forest:{ms:300,type:"triangle",mel:[69,0,72,0,76,74,72,0,71,0,67,0,69,0,0,0,69,0,72,0,77,76,74,0,76,0,71,0,69,0,0,0],bass:[45,52,43,50,41,48,40,45]},
+ cave:{ms:360,type:"sine",mel:[64,0,0,67,0,0,66,0,0,0,63,0,0,0,0,0,64,0,0,71,0,0,69,0,0,0,66,0,0,0,0,0],bass:[40,40,39,39,36,36,35,35]},
+ tower:{ms:240,type:"square",mel:[69,0,68,69,0,72,0,71,69,0,64,0,0,0,0,0,69,0,68,69,0,76,0,74,72,0,71,0,68,0,0,0],bass:[45,45,41,41,38,38,40,40]},
+ battle:{ms:150,type:"square",mel:[76,0,76,74,72,0,69,72,74,0,74,72,71,0,67,71,72,0,76,79,81,0,79,76,77,76,74,72,71,0,68,0],bass:[45,45,43,43,41,41,40,40]},
+ boss:{ms:130,type:"sawtooth",mel:[69,69,0,69,72,0,71,0,68,68,0,68,71,0,69,0,69,69,0,69,76,0,75,0,77,76,75,72,71,70,69,68],bass:[33,33,34,34,33,33,32,32]}
+};
+function music(name){
+  if(name===musicName) return; musicName=name; clearInterval(musicTimer); step=0;
+  const s=SONGS[name]; if(!s) return;
+  musicTimer=setInterval(()=>{ if(document.hidden) return; const i=step++%s.mel.length; if(s.mel[i]) tone(hz(s.mel[i]),s.ms*.0016,s.type,.025); if(i%4===0) tone(hz(s.bass[i/4%s.bass.length]),s.ms*.0035,"triangle",.05); },s.ms);
+}
+
+/* ---------- dialog ---------- */
+function say(lines,choices){
+  return new Promise(done=>{
+    talkQ={lines:lines.slice(),choices,done,i:0}; path=[]; showTalk();
+  });
+}
+function showTalk(){
+  const t=$("talk"), q=talkQ, line=q.lines[q.i]; t.textContent="";
+  t.classList.remove("hide"); $("veil").classList.remove("hide");
+  const m=line.match(/^([^「『]{1,10})(「[\s\S]*)$/);
+  if(m){ t.append(el("b",m[1]),el("br"),document.createTextNode(m[2])); } else t.textContent=line;
+  if(q.i===q.lines.length-1&&q.choices){
+    const r=el("div",undefined,"row");
+    q.choices.forEach((c,k)=>{ const b=el("button",c); b.onclick=e=>{ e.stopPropagation(); closeTalk(k); }; r.append(b); });
+    t.append(r);
+  } else t.append(el("div","▼"));
+}
+function advance(){
+  if(!talkQ) return;
+  if(talkQ.i<talkQ.lines.length-1){ talkQ.i++; tone(520,.04); showTalk(); }
+  else if(!talkQ.choices) closeTalk();
+}
+function closeTalk(v){ const q=talkQ; talkQ=null; $("talk").classList.add("hide"); $("veil").classList.add("hide"); q.done(v); }
+$("talk").onclick=advance; $("veil").onclick=advance;
+
+/* ---------- field ---------- */
+const map=()=>MAPS[S.map];
+const tileAt=(x,y)=>(map().rows[y]||"")[x]||"#";
+function thing(x,y){
+  const t=tileAt(x,y), key=S.map+":"+x+","+y;
+  if(t==="c"&&S.opened[key]) return ".";
+  if(t==="p"&&S.flags["page_"+S.map]) return ".";
+  if(t==="B"&&S.flags["boss_"+S.map]) return ".";
+  if(t==="M"&&S.flags.mina) return ".";
+  if(t==="G"&&S.flags.garo) return ".";
+  return t;
+}
+const walkable=t=>".,<>".includes(t);
+function draw(){
+  if(!S) return;
+  const g=$("map").getContext("2d"), th=map().theme, rows=map().rows, H=rows.length, W=rows[0].length, V=11, z=32;
+  const cx=Math.max(0,Math.min(W-V,S.x-5)), cy=Math.max(0,Math.min(H-V,S.y-5));
+  for(let j=0;j<V;j++) for(let i=0;i<V;i++){
+    const x=cx+i,y=cy+j, t=thing(x,y), px=i*z, py=j*z;
+    g.fillStyle=t===","?th.grass:th.floor; g.fillRect(px,py,z,z);
+    if(t==="#"){ g.fillStyle=th.wall; if(S.map==="village"||S.map==="forest"){ g.beginPath(); g.arc(px+16,py+13,15,0,7); g.fill(); g.fillStyle="#6b4a30"; g.fillRect(px+13,py+25,6,7); } else { g.fillRect(px,py,z,z); g.fillStyle="#fff1"; g.fillRect(px+2,py+3,13,11); g.fillRect(px+17,py+18,12,10); } }
+    else if(t===","){ g.fillStyle="#0003"; [[6,8],[20,6],[13,20],[25,23]].forEach(([a,b])=>{ g.fillRect(px+a,py+b,2,6); g.fillRect(px+a+3,py+b+2,2,4); }); }
+    else if(t==="~"){ g.fillStyle="#3d84c9"; g.fillRect(px,py,z,z); g.fillStyle="#fff6"; g.fillRect(px+6,py+9,9,2); g.fillRect(px+17,py+22,9,2); }
+    else if(t==="H"){ const top=tileAt(x,y-1)!=="H"; g.fillStyle=top?"#b5493f":"#e3cda4"; g.fillRect(px,py,z,z); g.fillStyle=top?"#0003":"#6b4a30"; if(top) g.fillRect(px,py+14,z,3); else g.fillRect(px+10,py+12,12,20); }
+    else if(t==="*"){ g.fillStyle="#ffd66b55"; g.beginPath(); g.arc(px+16,py+13,15,0,7); g.fill(); g.fillStyle="#6b4a30"; g.fillRect(px+14,py+16,4,15); g.fillStyle="#ffd66b"; g.fillRect(px+10,py+5,12,13); g.fillStyle="#fff"; g.fillRect(px+14,py+8,4,6); }
+    else if(t==="c"){ g.fillStyle="#8b5a2b"; g.fillRect(px+5,py+10,22,17); g.fillStyle="#ffd66b"; g.fillRect(px+5,py+16,22,3); g.fillRect(px+14,py+14,4,8); }
+    else if(t==="p"){ g.fillStyle="#fff7da"; g.fillRect(px+9,py+6,15,20); g.fillStyle="#887"; [11,15,19].forEach(a=>g.fillRect(px+12,py+a,9,2)); }
+    else if(t==="<"||t===">"){ g.fillStyle="#ffffffaa"; g.font="bold 22px sans-serif"; g.textAlign="center"; g.fillText(t==="<"?"◀":"▶",px+16,py+24); }
+    const who={E:"elder",K:"kid",S:"shop",M:"mina",G:"garo"}[t];
+    if(who) sprite(g,who,px+1,py+1,30);
+    if(t==="B") sprite(g,map().boss,px-6,py-10,44);
+  }
+  sprite(g,"luka",(S.x-cx)*z+1,(S.y-cy)*z+1,30);
+  $("place").textContent=map().name+"　Lv "+S.lv; $("gold").textContent="所持金 "+S.gold+"　頁 "+pagesHeld()+"/3";
+}
+function goTo(name,fromBack){
+  S.map=name; const rows=MAPS[name].rows, mark=fromBack?">":"<";
+  rows.forEach((r,y)=>{ const x=r.indexOf(mark); if(x>=0){ S.x=x+(fromBack?-1:1); S.y=y; } });
+  if(name==="village"&&!fromBack){ S.x=4; S.y=6; }
+  path=[]; music(name); save(); draw();
+}
+async function move(dx,dy){
+  if(mode!=="field"||busy||talkQ) return false;
+  const x=S.x+dx, y=S.y+dy, t=thing(x,y);
+  S.dir=[dx,dy];
+  if(!walkable(t)){ path=[]; busy=true; await touch(t,x,y); busy=false; draw(); return false; }
+  if(t===">"){
+    if(map().boss&&!S.flags["boss_"+S.map]){ path=[]; busy=true; await say(["道は黒いもやに閉ざされている。"]); busy=false; return false; }
+    if(S.map==="village"&&!S.flags.quest){ path=[]; busy=true; await say(["（出かける前に、村長さんに話を聞こう）"]); busy=false; return false; }
+    goTo(map().next,false); busy=true; await arrive(); busy=false; return false;
+  }
+  if(t==="<"){ const prev=Object.keys(MAPS).find(k=>MAPS[k].next===S.map); goTo(prev,true); return false; }
+  S.x=x; S.y=y; draw();
+  if(t===","&&Math.random()<.085){ path=[]; busy=true; const pool=map().foes, n=1+rnd(S.map==="forest"&&!S.flags.mina?1:3);
+    const won=await battle(Array.from({length:n},()=>pool[rnd(pool.length)])); if(won===false) await defeated(); busy=false; }
+  return true;
+}
+async function arrive(){
+  if(S.map==="forest"&&!S.flags.sawForest){ S.flags.sawForest=1; await say(["森は昼なのに薄暗い。星灯が割れてから、生き物たちの様子がおかしいという。"]); }
+  if(S.map==="cave"&&!S.flags.sawCave){ S.flags.sawCave=1; await say(["ミーナ「ここが、こだまの洞……。二つ目のかけらの気配がするわ」"]); }
+  if(S.map==="tower"&&!S.flags.sawTower){ S.flags.sawTower=1; await say(["ガロ「夜の書庫塔。忘れられた本が流れ着く場所じゃ」","ルカ「最後のかけらは、この上だ」"]); }
+}
+async function touch(t,x,y){
+  const key=S.map+":"+x+","+y;
+  if(t==="*"){ healAll(); save(); tone(523,.15,"sine",.1); tone(784,.25,"sine",.1,.12); await say(["あたたかな灯りに包まれた。HPとMPが回復し、記録した。"]); }
+  else if(t==="E") await elder();
+  else if(t==="K") await say([S.flags.quest?"こども「おにいちゃん、草むらには魔物がいるよ。苦しくなったら灯りに戻ってね」":"こども「ゆうべ、空の灯りがパリンって割れたんだよ」"]);
+  else if(t==="S") await shop();
+  else if(t==="M") await meetMina();
+  else if(t==="G") await meetGaro();
+  else if(t==="c"){
+    S.opened[key]=1; tone(660,.1); tone(990,.2,"square",.05,.1);
+    const loot=[["herb",3],["herb2",2],["dew",2]][rnd(3)];
+    S.items[loot[0]]+=loot[1]; const g={village:30,forest:40,cave:80,tower:150}[S.map]; S.gold+=g;
+    await say(["宝箱だ！ "+ITEMS[loot[0]].n+"を"+loot[1]+"個と、"+g+"Gを手に入れた。"]);
+  }
+  else if(t==="p"){ S.flags["page_"+S.map]=1; tone(880,.3,"sine",.1); await say([PAGES[S.map],"（"+pagesHeld()+"/3 枚。だれが書いたのだろう）"]); save(); }
+  else if(t==="B") await bossFight();
+}
+async function meetMina(){
+  if(S.flags.mina) return;
+  await say(["？？？「待って。その先の獣は、ひとりじゃ無理よ」","ミーナ「わたしはミーナ。森の番人をしてる。主（ぬし）様を元に戻したいの」","ルカ「ぼくはルカ。星灯のかけらを探してる」","ミーナ「目的は同じね。いっしょに行きましょう」","ミーナが仲間になった！"]);
+  S.flags.mina=1; join("mina"); save();
+}
+async function meetGaro(){
+  if(S.flags.garo) return;
+  await say(["老騎士「ぬう、腰が……。いや、敵かと思うたわい」","ガロ「わしはガロ。昔、星灯を守る役目をしておった」","ガロ「割らせてしもうた責めは、わしにもある。この盾、使ってくれ」","ガロが仲間になった！"]);
+  S.flags.garo=1; join("garo"); save();
+}
+async function elder(){
+  if(!S.flags.quest){
+    await say(["村長「ルカ、起きたか。ゆうべ、空の星灯が三つに割れた」","村長「星灯は、この地の夜を照らす灯りじゃ。このままでは朝も夜も来なくなる」","村長「灯職人の見習いのお前なら、かけらをつなげるはずじゃ」","村長「かけらは、森、洞、そして塔に落ちた。東の道から行きなさい」","村長「傷ついたら灯りに触れること。旅の記録も残るぞ」"]);
+    S.flags.quest=1; save();
+  } else await say(["村長「"+(S.flags.boss_cave?"残るは塔じゃ。どうか無事で":S.flags.boss_forest?"一つ目を取り戻したか。次は洞じゃ":"かけらは東じゃ。まずは森へ向かいなさい")+"」"]);
+}
+async function shop(){
+  for(;;){
+    const opts=[], acts=[];
+    Object.entries(ITEMS).forEach(([k,v])=>{ opts.push(v.n+" "+v.price+"G（"+S.items[k]+"）"); acts.push({cost:v.price,f:()=>S.items[k]++}); });
+    if(S.wp<3){ opts.push("武器を強化 "+WEAPON[S.wp+1]+"G"); acts.push({cost:WEAPON[S.wp+1],f:()=>S.wp++}); }
+    if(S.ar<3){ opts.push("防具を強化 "+ARMOR[S.ar+1]+"G"); acts.push({cost:ARMOR[S.ar+1],f:()=>S.ar++}); }
+    opts.push("やめる");
+    const k=await say(["お店の人「いらっしゃい！ 所持金は "+S.gold+"G だね」"],opts);
+    if(k>=acts.length) break;
+    if(S.gold<acts[k].cost){ await say(["お店の人「お金が足りないみたいだよ」"]); continue; }
+    S.gold-=acts[k].cost; acts[k].f(); tone(880,.1); draw();
+  }
+  save();
+}
+async function bossFight(){
+  const id=map().boss;
+  /* companions join here if the player walked past them */
+  if(id==="deer") await meetMina();
+  if(id==="golem") await meetGaro();
+  if(id==="deer") await say(["大きな角の獣が道をふさいでいる。胸に黒くにごった光が見える。","ミーナ「主様……！ かけらに心を乱されてる。止めるしかないわ」"]);
+  if(id==="golem") await say(["岩の巨人が、胸のかけらを抱えてうなった。","ガロ「気をつけい。力をためたら、守りを固めるのじゃ」"]);
+  if(id==="nocto") await say(["ノクト「よく来たね。最後のかけらは渡さないよ」","ルカ「どうして星灯を割ったんだ」","ノクト「あの灯りは、忘れたいことまで照らし出す。闇の中なら、誰も思い出さずにすむ」","ルカ「それでも、朝が来ないと困る人がいる！」"]);
+  const won=await battle([id]);
+  if(won!==true){ if(won===false) await defeated(); return; }
+  S.flags["boss_"+S.map]=1;
+  if(id==="deer") await say(["獣の胸から黒い霧が抜けていく。森の主は静かに頭を下げた。","一つ目のかけらを手に入れた！","ミーナ「ありがとう、ルカ。最後まで付き合うわ」"]);
+  if(id==="golem") await say(["守り岩は崩れ、ただの岩に戻った。","二つ目のかけらを手に入れた！","ガロ「残るは一つ。塔の主は、かつて書庫の番をしていた者と聞く」"]);
+  if(id==="nocto") await ending();
+  save();
+}
+async function ending(){
+  await say(["ノクトは膝をついた。最後のかけらが、ルカの手の中で光る。","ノクト「……灯すといい。私はまた、思い出すだけだ」"]);
+  const opts=["星灯を灯しなおす"]; if(pagesHeld()===3) opts.push("三枚の頁を読んで聞かせる");
+  const k=await say(["ルカ（どうする？）"],opts);
+  if(k===0) await say(["三つのかけらがつながり、空に星灯がよみがえった。朝が、ゆっくりと戻ってくる。","ノクトは何も言わず、塔の奥へ消えていった。","― おしまい：夜明けの灯 ―"+(pagesHeld()<3?"\n（古い頁を3枚そろえると、別の結末があるようだ）":"")]);
+  else await say(["ルカは頁を読み上げた。ノクトの手が震えた。","ミーナ「忘れたら、弟さんが星を好きだったことまで消えてしまうわ」","ノクト「……あの子は、窓の外を見て、笑っていた」","ルカ「悲しい記憶も、いっしょに照らそう。ぼくが灯りを作るから」","よみがえった星灯のそばに、小さな星がもう一つともった。","ノクトはそれを、朝になるまで見上げていた。","― 真の結末：ふたつ星の灯 ―"]);
+  await say(["遊んでくれてありがとう！\nLv "+S.lv+"　ストーリーファンタジー　完"]);
+  toTitle();
+}
+async function defeated(){
+  S.gold=Math.floor(S.gold*.8); healAll();
+  S.map="village"; S.x=5; S.y=6; music("village"); save(); draw();
+  await say(["目の前が暗くなった……。","気がつくと、村の灯りのそばにいた。（所持金が少し減った。経験値はそのまま）"]);
+}
+
+/* ---------- battle ---------- */
+let B=null;
+function logLine(t){ const l=$("log"); l.append(el("div",t)); while(l.children.length>4) l.firstChild.remove(); }
+function drawBattle(turn){
+  $("party").textContent="";
+  S.party.forEach(m=>{
+    const d=el("div",undefined,"pm"+(m===turn?" turn":"")+(m.hp<=0?" down":""));
+    const bar=el("div",undefined,"bar"), i=el("i"); i.style.width=100*Math.max(0,m.hp)/maxOf(m.id,"hp")+"%"; bar.append(i);
+    d.append(el("div",HEROES[m.id].n),el("div","HP "+Math.max(0,m.hp)+"/"+maxOf(m.id,"hp")),bar,el("div","MP "+m.mp+"/"+maxOf(m.id,"mp"))); $("party").append(d);
+  });
+  B.foes.forEach(f=>{
+    f.el.classList.toggle("dead",f.hp<=0);
+    f.el.querySelector("i").style.width=100*Math.max(0,f.hp)/f.d.hp+"%";
+  });
+}
+function ask(actor){
+  return new Promise(done=>{
+    const c=$("cmd"); c.textContent="";
+    const btn=(t,f,off)=>{ const b=el("button",t); b.disabled=!!off; b.onclick=()=>{ tone(600,.05); f(); }; c.append(b); };
+    const finish=a=>{ c.textContent=""; done(a); };
+    const top=()=>{ c.textContent="";
+      btn("こうげき",()=>target({type:"attack"}));
+      btn("とくぎ",skills); btn("どうぐ",items); btn("まもる",()=>finish({type:"defend"}));
+      btn("にげる",()=>finish({type:"run"}),B.boss);
+    };
+    const target=a=>{ const alive=B.foes.filter(f=>f.hp>0); if(alive.length===1) return finish({...a,t:alive[0]});
+      c.textContent=""; alive.forEach(f=>btn(f.label,()=>finish({...a,t:f}))); btn("もどる",top); };
+    const ally=(a,dead)=>{ c.textContent=""; S.party.filter(m=>dead?m.hp<=0:m.hp>0).forEach(m=>btn(HEROES[m.id].n,()=>finish({...a,m}))); btn("もどる",top); };
+    const skills=()=>{ c.textContent="";
+      HEROES[actor.id].skills.filter(k=>S.lv>=k.lv).forEach(k=>btn(k.n+" MP"+k.mp,()=>{
+        const a={type:"skill",k}; if(k.type==="one") target(a); else if(k.type==="heal") ally(a); else if(k.type==="revive") ally(a,true); else finish(a);
+      },actor.mp<k.mp||(k.type==="revive"&&!S.party.some(m=>m.hp<=0))));
+      btn("もどる",top); };
+    const items=()=>{ c.textContent="";
+      Object.entries(ITEMS).forEach(([id,v])=>btn(v.n+"×"+S.items[id],()=>ally({type:"item",id}),!S.items[id]));
+      btn("もどる",top); };
+    top();
+  });
+}
+function hitFoe(f,atk,mul){
+  const d=Math.max(1,Math.round(atk*mul*(.9+Math.random()*.2)-f.d.def*.5));
+  f.hp-=d; f.el.classList.remove("hit"); void f.el.offsetWidth; f.el.classList.add("hit");
+  logLine(f.label+"に "+d+" のダメージ！"+(f.hp<=0?" たおした！":""));
+}
+async function act(m,a){
+  const name=HEROES[m.id].n, atk=maxOf(m.id,"atk"), heal=(t,v)=>{ t.hp=Math.min(maxOf(t.id,"hp"),t.hp+v); };
+  if(a.t&&a.t.hp<=0) a.t=B.foes.find(f=>f.hp>0);
+  if(a.type==="attack"){ logLine(name+"のこうげき！"); tone(160,.12,"sawtooth",.09); hitFoe(a.t,atk,1); }
+  else if(a.type==="defend"){ m.guard=true; m.mp=Math.min(maxOf(m.id,"mp"),m.mp+2); logLine(name+"は身を守り、息を整えた。"); }
+  else if(a.type==="item"){
+    const v=ITEMS[a.id]; S.items[a.id]--; if(v.hp) heal(a.m,v.hp); else a.m.mp=Math.min(maxOf(a.m.id,"mp"),a.m.mp+v.mp);
+    tone(700,.2,"sine",.1); logLine(name+"は"+v.n+"を使った。"+HEROES[a.m.id].n+"が回復！");
+  } else if(a.type==="skill"){
+    const k=a.k; m.mp-=k.mp; logLine(name+"の"+k.n+"！"); tone(440,.1,"square",.07); tone(880,.2,"square",.07,.08);
+    if(k.type==="one") hitFoe(a.t,atk,k.mul);
+    else if(k.type==="all") B.foes.filter(f=>f.hp>0).forEach(f=>hitFoe(f,atk,k.mul));
+    else if(k.type==="heal"){ const v=k.pow+S.lv*4; heal(a.m,v); logLine(HEROES[a.m.id].n+"のHPが回復した。"); }
+    else if(k.type==="revive"){ a.m.hp=Math.floor(maxOf(a.m.id,"hp")/2); logLine(HEROES[a.m.id].n+"は立ち上がった！"); }
+    else if(k.type==="guard"){ m.guard=true; B.taunt=m; logLine("ガロが前に出て、みんなをかばう構えだ。"); }
+  }
+}
+function foeTurn(f){
+  const alive=S.party.filter(m=>m.hp>0); if(!alive.length) return;
+  const hurt=(m,mul)=>{
+    let d=Math.max(1,Math.round(f.d.atk*mul*(.85+Math.random()*.3)-maxOf(m.id,"def")*.6));
+    if(m.guard) d=Math.ceil(d*.4);
+    m.hp-=d; logLine(HEROES[m.id].n+"は "+d+" のダメージ！"+(m.hp<=0?" たおれた…":""));
+  };
+  tone(110,.18,"square",.08);
+  if(f.charge){ f.charge=false; logLine(f.label+"の"+f.d.big+"！"); alive.forEach(m=>hurt(m,1.35)); return; }
+  if(f.d.boss&&B.turn%3===2){ f.charge=true; logLine(f.label+"は力をためている……！"); return; }
+  logLine(f.label+"のこうげき！");
+  hurt(B.taunt&&B.taunt.hp>0?B.taunt:alive[rnd(alive.length)],1);
+}
+async function battle(ids){
+  const before=mode; mode="battle"; path=[];
+  $("field").classList.add("hide"); $("battle").classList.remove("hide"); $("foes").textContent=""; $("log").textContent=""; $("cmd").textContent="";
+  B={boss:!!FOES[ids[0]].boss,turn:0,foes:ids.map((id,i)=>{
+    const d=FOES[id], f={id,d,hp:d.hp,label:d.n+(ids.filter(x=>x===id).length>1?"ABC"[i]:"")};
+    f.el=el("div",undefined,"foe"); const cv=document.createElement("canvas"); cv.width=cv.height=96; cv.style.width=cv.style.height=(d.boss?150:88)+"px"; sprite(cv.getContext("2d"),id,0,0,96);
+    const bar=el("div",undefined,"bar"); bar.append(el("i")); f.el.append(cv,el("div",f.label),bar); $("foes").append(f.el); return f;
+  })};
+  music(B.boss?"boss":"battle");
+  logLine(B.foes.map(f=>f.label).join("、")+"があらわれた！");
+  const alive=()=>B.foes.some(f=>f.hp>0), standing=()=>S.party.some(m=>m.hp>0);
+  let result=null;
+  while(result===null){
+    B.turn++; B.taunt=null; S.party.forEach(m=>m.guard=false);
+    for(const m of S.party){
+      if(m.hp<=0||!alive()) continue;
+      drawBattle(m);
+      const a=await ask(m);
+      if(a.type==="run"){
+        if(Math.random()<.75){ logLine("うまく逃げた！"); result="run"; break; }
+        logLine("逃げられなかった！"); break;
+      }
+      await act(m,a); drawBattle(); await sleep(350);
+    }
+    if(result!==null) break;
+    if(!alive()){ result=true; break; }
+    for(const f of B.foes){ if(f.hp>0&&standing()){ foeTurn(f); drawBattle(); await sleep(450); } }
+    if(!standing()) result=false;
+  }
+  if(result===true){
+    const exp=B.foes.reduce((s,f)=>s+f.d.exp,0), gold=B.foes.reduce((s,f)=>s+f.d.g,0);
+    S.gold+=gold; S.exp+=exp; [523,659,784].forEach((f,i)=>tone(f,.18,"square",.07,i*.12));
+    logLine("勝利！ 経験値 "+exp+"、"+gold+"G を手に入れた。");
+    while(S.exp>=needExp()){
+      S.exp-=needExp(); const old=S.lv; S.lv++;
+      S.party.forEach(m=>{ m.hp=maxOf(m.id,"hp"); m.mp=maxOf(m.id,"mp"); });
+      const learned=S.party.flatMap(m=>HEROES[m.id].skills.filter(k=>k.lv===S.lv).map(k=>HEROES[m.id].n+"は"+k.n+"を覚えた！"));
+      logLine("レベルが "+old+" から "+S.lv+" に上がった！"); learned.forEach(logLine);
+    }
+    S.party.forEach(m=>{ if(m.hp<=0) m.hp=1; });
+  }
+  drawBattle(); await sleep(300);
+  await new Promise(done=>{ const b=el("button","つぎへ","main"); b.onclick=done; $("cmd").textContent=""; $("cmd").append(b); });
+  $("battle").classList.add("hide"); $("field").classList.remove("hide"); mode=before; music(S.map); draw();
+  return result==="run"?"run":result;
+}
+
+/* ---------- menu ---------- */
+function renderMenu(){
+  const m=$("menu"); m.textContent="";
+  S.party.forEach(p=>m.append(el("div",HEROES[p.id].n+"　HP "+p.hp+"/"+maxOf(p.id,"hp")+"　MP "+p.mp+"/"+maxOf(p.id,"mp")+"　攻 "+maxOf(p.id,"atk")+"　守 "+maxOf(p.id,"def"))));
+  m.append(el("div","次のレベルまで "+(needExp()-S.exp)+"　武器+"+S.wp+"　防具+"+S.ar));
+  const r=el("div",undefined,"row");
+  Object.entries(ITEMS).forEach(([k,v])=>{
+    const b=el("button",v.n+"×"+S.items[k]+"を使う"); b.disabled=!S.items[k];
+    b.onclick=()=>{
+      const rate=p=>v.hp?p.hp/maxOf(p.id,"hp"):p.mp/maxOf(p.id,"mp"), t=S.party.slice().sort((a,b)=>rate(a)-rate(b))[0];
+      if(rate(t)>=1) return;
+      S.items[k]--; if(v.hp) t.hp=Math.min(maxOf(t.id,"hp"),t.hp+v.hp); else t.mp=Math.min(maxOf(t.id,"mp"),t.mp+v.mp);
+      tone(700,.2,"sine",.1); renderMenu();
+    };
+    r.append(b);
+  });
+  const heal=S.party.find(p=>p.id==="mina");
+  if(heal){ const b=el("button","ミーナのいやし MP4"); b.disabled=heal.mp<4||heal.hp<=0; b.onclick=()=>{ const t=S.party.slice().sort((a,c)=>a.hp/maxOf(a.id,"hp")-c.hp/maxOf(c.id,"hp"))[0]; if(t.hp>=maxOf(t.id,"hp")) return; heal.mp-=4; t.hp=Math.min(maxOf(t.id,"hp"),t.hp+32+S.lv*4); tone(700,.2,"sine",.1); renderMenu(); }; r.append(b); }
+  m.append(r);
+}
+$("menuBtn").onclick=()=>{ if(!$("menu").classList.toggle("hide")){ renderMenu(); $("menu").scrollIntoView({block:"nearest"}); } };
+$("soundBtn").onclick=()=>{ soundOn=!soundOn; $("soundBtn").textContent="音："+(soundOn?"ON":"OFF"); };
+
+/* ---------- input ---------- */
+const KEYS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
+let held=null, lastMove=0;
+addEventListener("keydown",e=>{
+  if(talkQ){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); if(!e.repeat) advance(); } return; }
+  const d=KEYS[e.key];
+  if(mode==="field"&&d){ e.preventDefault(); path=[]; if(performance.now()-lastMove>130){ lastMove=performance.now(); move(...d); } }
+  else if(mode==="field"&&(e.key==="Enter"||e.key===" ")){ e.preventDefault(); interact(); }
+});
+function interact(){
+  if(mode!=="field"||busy||talkQ) return;
+  for(const [dx,dy] of [S.dir,[0,-1],[1,0],[0,1],[-1,0]].filter(Array.isArray)){
+    if(!walkable(thing(S.x+dx,S.y+dy))&&!"#~H".includes(thing(S.x+dx,S.y+dy))){ move(dx,dy); return; }
+  }
+}
+$("ok").onclick=interact;
+document.querySelectorAll("#pad button[data-d]").forEach(b=>{
+  b.addEventListener("pointerdown",e=>{ e.preventDefault(); path=[]; held=b.dataset.d.split(",").map(Number); lastMove=performance.now(); move(...held); });
+  ["pointerup","pointerleave","pointercancel"].forEach(n=>b.addEventListener(n,()=>held=null));
+});
+/* tap on the map: shortest route to the tile, then touch it if it is a person or object */
+function route(tx,ty){
+  const key=(x,y)=>x+","+y, seen={[key(S.x,S.y)]:[]}, q=[[S.x,S.y]];
+  while(q.length){
+    const [x,y]=q.shift();
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=x+dx, ny=y+dy, k=key(nx,ny); if(seen[k]) continue;
+      seen[k]=seen[key(x,y)].concat([[dx,dy]]);
+      if(nx===tx&&ny===ty) return seen[k];
+      const t=thing(nx,ny); if(walkable(t)&&t!=="<"&&t!==">") q.push([nx,ny]);
+    }
+  }
+  return [];
+}
+$("map").addEventListener("pointerdown",e=>{
+  if(mode!=="field"||busy||talkQ) return;
+  const r=$("map").getBoundingClientRect(), rows=map().rows;
+  const cx=Math.max(0,Math.min(rows[0].length-11,S.x-5)), cy=Math.max(0,Math.min(rows.length-11,S.y-5));
+  path=route(cx+Math.floor((e.clientX-r.left)/r.width*11),cy+Math.floor((e.clientY-r.top)/r.height*11));
+});
+setInterval(()=>{
+  if(mode!=="field"||busy||talkQ){ held=null; return; }
+  const now=performance.now(); if(now-lastMove<150) return;
+  if(path.length){ lastMove=now; move(...path.shift()); }
+  else if(held){ lastMove=now; move(...held); }
+},40);
+
+/* ---------- title ---------- */
+function toTitle(){ mode="title"; music(""); $("field").classList.add("hide"); $("title").classList.remove("hide"); $("cont").disabled=!load(); }
+async function begin(state){
+  const fresh=!state; S=state||newState(); if(fresh) join("luka");
+  mode="field"; $("title").classList.add("hide"); $("field").classList.remove("hide"); $("menu").classList.add("hide");
+  music(S.map); draw();
+  if(fresh){ busy=true; await say(["遠い昔、この地の空には「星灯（ほしあかり）」という大きな灯りがともっていた。","ある夜、その星灯が、音を立てて砕け散った――。","（村長さんの声がする。話しかけてみよう）"]); busy=false; }
+}
+$("newGame").onclick=()=>{ if(load()&&!confirm("記録があります。はじめからにすると上書きされます。よいですか？")) return; begin(); };
+$("cont").onclick=()=>{ const s=load(); if(s) begin(s); };
+{ const g=$("logo").getContext("2d"); ["luka","mina","garo"].forEach((n,i)=>sprite(g,n,6+i*30,4,24)); }
+toTitle();
+</script>
+</body>
+</html>
