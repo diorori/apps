@@ -1,5 +1,6 @@
 "use strict";
-/* ---------- sound effects and music, all synthesized ---------- */
+/* ---------- sound effects and music, all made for this game ----------
+   The effects are clips in music/sfx.mp3 (made by sfx.py). Until that file has arrived, simple tones stand in. */
 let ac=null, soundOn=true, master=null, noiseBuf=null;
 function audio(){
   if(!ac){
@@ -8,6 +9,7 @@ function audio(){
     noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
   }
   if(ac.state==="suspended") ac.resume();
+  if(!sheet) loadSheet();
   return ac;
 }
 function envelope(src,t,dur,vol,attack,out){ const v=ac.createGain(); v.gain.setValueAtTime(.0001,t); v.gain.exponentialRampToValueAtTime(vol,t+attack); v.gain.exponentialRampToValueAtTime(.0001,t+dur); src.connect(v).connect(out||master); src.start(t); src.stop(t+dur+.02); }
@@ -44,35 +46,73 @@ const SFX={
   charge:[400,()=>{ tone("sawtooth",110,880,1.5,.1,0,.8); tone("square",116,930,1.5,.05,0,.8); [0,.4,.8,1.1,1.35].forEach(d=>tone("square",1200,1200,.07,.09,d)); }],
   cutin:[300,()=>{ noise("bandpass",600,9000,.28,.4,0,2); [1047,1397,1760,2093].forEach((f,i)=>tone("square",f,f,.3,.07,.18+i*.05)); tone("sine",90,40,.4,.5,.18); }],
   star:[60,k=>{ tone("sine",1319*k,1319*k,.25,.2); tone("sine",1976*k,1976*k,.3,.12,.03); noise("highpass",6000,9000,.12,.1); }],
+  fire:[90,k=>{ noise("lowpass",500*k,2600,.12,.5,0,.8,.05); noise("lowpass",2600*k,240,.5,.5,.1); tone("sawtooth",90*k,42,.45,.12); }],
+  thunder:[130,k=>{ noise("highpass",3000,900,.06,.7); noise("bandpass",5200*k,300,.32,.5,.02,1.2); tone("square",1900*k,60,.16,.12); tone("sine",85,26,.75,.7,.05); noise("lowpass",700,60,.9,.5,.08); }],
+  ice:[110,k=>{ [2093,2794,3520,4186].forEach((f,i)=>tone("sine",f*k,f*k*.98,.26,.06,i*.022)); noise("highpass",7000,4000,.12,.3); noise("bandpass",3600*k,1500,.1,.3,.05,4); }],
+  splash:[90,k=>{ noise("bandpass",900*k,2600,.1,.4,0,1.2); noise("lowpass",2400*k,420,.34,.42,.05); tone("sine",300*k,820*k,.1,.18); tone("sine",420*k,1100*k,.09,.12,.08); }],
+  clang:[80,k=>{ [1240,1873,2911,4170].forEach((f,i)=>tone("triangle",f*k,f*k*.996,.34-i*.05,.12-i*.02)); noise("highpass",5000,8000,.04,.4); tone("sine",190*k,70,.1,.35); }],
+  roar:[700,()=>{ noise("bandpass",240,520,.35,.8,0,3,.08); noise("bandpass",520,130,.8,.9,.3,2.4,.04); tone("sawtooth",92,54,1.05,.28,0,.1); tone("sawtooth",69,40,1.05,.22,.02,.1); tone("sine",60,30,1.1,.5,.05,.1); }],
+  levelup:[150,()=>{ [523,659,784,1047,1319].forEach((f,i)=>{ tone("triangle",f,f,.2,.14,i*.055); tone("square",f*2,f*2,.12,.03,i*.055); }); noise("highpass",7000,11000,.4,.08,.22); }],
   reveal:[100,()=>{ [784,988,1175,1568].forEach((f,i)=>tone("square",f,f,.18,.07,i*.07)); noise("highpass",5000,10000,.5,.16); }]
 };
 const lastPlayed={};
-function sfx(name){
-  if(!soundOn||!SFX[name]) return;
-  try{ audio(); const [gap,fn]=SFX[name], now=performance.now(); if(now-(lastPlayed[name]||0)<gap) return; lastPlayed[name]=now; fn(vary()); }catch(e){}
+/* loudness and the shortest pause between two of the same */
+const SFX_MIX={slash:[.62,60],rapid:[.5,80],punch:[.75,60],hit:[.55,50],slam:[.8,110],shot:[.5,70],arrow:[.55,70],magic:[.55,140],beam:[.75,150],bite:[.65,80],squish:[.55,55],crit:[.95,120],pop:[.55,55],boing:[.5,60],heal:[.55,220],coin:[.5,90],tap:[.7,50],boom:[.85,130],cannon:[1,300],boss:[1,500],win:[1,500],lose:[1,500],roll:[.75,70],charge:[.7,400],cutin:[.95,300],star:[.5,80],fire:[.6,110],thunder:[.75,150],ice:[.6,110],splash:[.6,100],clang:[.6,80],roar:[1,700],growl:[.8,250],levelup:[1,150],reveal:[1,100],
+ bubble:[.6,90],drum:[.85,60],drill:[.5,120],spin:[.5,120],squirt:[.6,120],slide:[.5,120],snip:[.7,60],quack:[.6,200],frog:[.6,160],sheep:[.55,400],hoot:[.6,300],peck:[.6,40],neigh:[.5,300],buzz:[.5,160],bell:[.6,200],alarm:[.55,400],warp:[.85,400],ghost:[.6,250],firework:[.7,90],wind:[.6,250],
+ gong:[.9,250],squeak:[.55,160],deflate:[.6,500],splat:[.75,120],achoo:[.85,600],snore:[.32,1400],burp:[.5,700],pfft:[.5,200],bawl:[.55,900],munch:[.4,500],slip:[.55,250],dizzy:[.35,700],inhale:[.45,900],giggle:[.4,900]};
+let sheet=null, sheetShift=0, sheetAsked=false, playing=0, panNow=0;
+async function loadSheet(){
+  if(sheetAsked) return; sheetAsked=true;
+  try{
+    const r=await fetch("music/sfx.mp3"+VER); if(!r.ok) throw 0; const data=await r.arrayBuffer(), buf=await new Promise((ok,no)=>ac.decodeAudioData(data,ok,no)), d=buf.getChannelData(0);
+    /* the marker click tells how much silence the decoder has put in front */
+    let i=0; const end=Math.min(d.length,buf.sampleRate*.5); while(i<end&&Math.abs(d[i])<.3) i++; sheetShift=i<end?i/buf.sampleRate-.05:0; sheet=buf;
+  }catch(e){ setTimeout(()=>{ sheetAsked=false; },8000); }
 }
-/* an original battle tune: melody, bass, kick and hi-hat. Faster while a boss is out. */
-const TUNE=[72,0,76,79,0,76,74,0,71,74,0,79,77,76,74,0,72,0,76,79,0,84,81,0,79,76,74,71,72,0,0,0,
-  69,0,72,76,0,72,81,0,79,0,76,72,74,76,74,0,65,69,72,77,76,0,72,0,74,0,79,0,83,0,86,0],
-  BASS=[48,43,45,43,48,45,41,43,45,45,48,43,41,48,43,43];
-const hz=n=>440*Math.pow(2,(n-69+musicKey)/12);
-/* per world (0-4, 5 = versus): key shift, seconds per step, melody voice */
-const MOODS=[[0,.16,"square"],[5,.165,"triangle"],[-2,.155,"square"],[3,.145,"square"],[-5,.15,"sawtooth"],[2,.15,"square"]];
-let musicStep=0, musicNext=0, musicHurry=false, musicKey=0, musicWorld=0, musicWanted=()=>false;
+/* one clip. rate: pitch and speed, pan -1..1 */
+function clip(name,vol,rate=1,pan=panNow){
+  const list=SFX_AT[name]; if(!sheet||!list||playing>22) return false;
+  const [at,len]=list[Math.random()*list.length|0], src=ac.createBufferSource(), g=ac.createGain(); src.buffer=sheet; src.playbackRate.value=rate; g.gain.value=vol; src.connect(g);
+  if(pan&&ac.createStereoPanner){ const p=ac.createStereoPanner(); p.pan.value=Math.max(-.7,Math.min(.7,pan)); g.connect(p).connect(master); } else g.connect(master);
+  playing++; src.onended=()=>{ playing--; }; src.start(ac.currentTime,Math.max(0,at+sheetShift-.002),len+.01); return true;
+}
+function sfx(name){
+  if(!soundOn||!(SFX[name]||SFX_MIX[name])) return;
+  try{ audio(); const [vol,gap]=SFX_MIX[name]||[.6,80], now=performance.now(); if(now-(lastPlayed[name]||-999)<gap) return; lastPlayed[name]=now;
+    /* the more is going on, the softer each one */
+    if(!clip(name,vol*(playing>12?.6:playing>7?.78:1),name==="win"||name==="lose"||name==="levelup"||name==="reveal"?1:.94+Math.random()*.12)&&!sheet&&SFX[name]) SFX[name][1](vary());
+  }catch(e){}
+}
+/* the little voice of a slime: ten cries, higher for the small ones and lower for the big ones */
+function cryOf(i,vol=.42){
+  if(!soundOn) return;
+  try{ audio(); const role=CHARS[i][5], low=role==="giant"?.62:role==="tank"?.84:role==="fast"||role==="support"?1.14:1; clip("v"+(i*7+(i/10|0))%10,vol,low*(.9+((i*37)%21)/100)); }catch(e){}
+}
+/* ---------- music: one recorded loop for every stage. The files carry a quarter second of their own wrap-around at both ends, so the loop has no gap ---------- */
+const SONG_OF=["s13","s17","s04","s01","s22","s06", "s08","s07","s10","s11","s09","s12", "s16","s14","s03","s26","s21","s18", "s15","s02","s19","s23","s05","s24", "s25","s27","s28","s29","s20","s30"];
+const LOOP_PAD=.25, songs={}; let musicHurry=false, musicWanted=()=>false, songNow=null, musicBus=null;
+/* which song belongs to the screen: the battle's own, otherwise the title song */
+const songFor=()=>musicWanted()?(view.snap.mode==="story"?SONG_OF[view.snap.stage]:"versus"):OPTS.music&&!(view&&!view.done)&&!starting?"title":null;
+async function fetchSong(id){
+  if(songs[id]) return songs[id]; songs[id]={buf:null}; const keep=Object.keys(songs).filter(k=>k!==id&&k!=="title"); if(keep.length>2) delete songs[keep[0]];
+  try{ const r=await fetch("music/"+id+".mp3"+VER); if(!r.ok) throw 0; const data=await r.arrayBuffer(); songs[id].buf=await new Promise((ok,no)=>ac.decodeAudioData(data,ok,no)); }catch(e){ songs[id].failed=true; }
+  return songs[id];
+}
+function stopSong(fade=.7){ if(!songNow) return; const {src,gain}=songNow, t=ac.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value,t); gain.gain.linearRampToValueAtTime(0,t+fade); src.stop(t+fade+.05); songNow=null; }
 setInterval(()=>{
-  if(!soundOn||!ac||ac.state!=="running"||document.hidden||!musicWanted()){ musicStep=0; musicNext=0; return; }
-  const [key,tempo,voice]=MOODS[musicWorld]; musicKey=key+(musicHurry?1:0); const beat=musicHurry?tempo*.82:tempo; if(musicNext<ac.currentTime) musicNext=ac.currentTime+.05;
-  while(musicNext<ac.currentTime+.2){
-    const d=musicNext-ac.currentTime, n=TUNE[musicStep%TUNE.length];
-    if(n){ tone(voice,hz(n),hz(n),.13,.028,d); tone("triangle",hz(n),hz(n),.18,.06,d); }
-    if(musicHurry&&musicStep%2===1) noise("bandpass",3000,3000,.05,.08,d,3);
-    const b=BASS[(musicStep>>2)%BASS.length];
-    if(musicStep%2===0) tone("triangle",hz(musicStep%4?b+12:b),hz(musicStep%4?b+12:b),.15,.11,d);
-    if(musicStep%4===0) tone("sine",150,45,.12,.3,d);
-    if(musicHurry&&musicStep%4===3) tone("sine",120,45,.1,.22,d);
-    if(musicStep%4===2) noise("highpass",1800,1800,.09,.09,d);
-    noise("highpass",8000,8000,.03,.035,d);
-    musicStep++; musicNext+=beat;
+  if(!ac||ac.state!=="running") return;
+  const id=document.hidden?null:songFor();
+  if(songNow&&songNow.id!==id) stopSong(id?.9:.5);
+  if(!id) return;
+  if(!songNow){
+    const s=songs[id]; if(!s){ fetchSong(id); return; } if(!s.buf) return;
+    if(!musicBus){ musicBus=ac.createGain(); musicBus.gain.value=.62; musicBus.connect(ac.destination); }
+    const src=ac.createBufferSource(), gain=ac.createGain(), t=ac.currentTime+.05; src.buffer=s.buf; src.loop=true; src.loopStart=LOOP_PAD+.03; src.loopEnd=LOOP_PAD+.03+(LOOPS[id]||s.buf.duration-2*LOOP_PAD-.05);
+    gain.gain.setValueAtTime(.0001,t); gain.gain.linearRampToValueAtTime(1,t+(id==="title"?.8:.15)); src.connect(gain).connect(musicBus); src.start(t,LOOP_PAD+.03); songNow={id,src,gain};
   }
-},60);
+  /* a boss makes the band play a little faster */
+  const want=musicHurry&&id!=="title"?1.06:1; if(songNow.rate!==want){ songNow.rate=want; songNow.src.playbackRate.setTargetAtTime(want,ac.currentTime,.4); }
+},120);
+/* exact loop lengths in seconds, filled in when the music is exported */
+const LOOPS={"s01":106.66667,"s02":81.12676,"s03":87.27273,"s04":71.11111,"s05":76.8,"s06":80.0,"s07":110.76923,"s08":73.84615,"s09":92.90323,"s10":114.28571,"s11":90.35294,"s12":72.91139,"s13":87.27273,"s14":123.07692,"s15":102.85714,"s16":83.47826,"s17":70.2439,"s18":85.97015,"s19":104.72727,"s20":96.0,"s21":110.76923,"s22":90.0,"s23":72.0,"s24":83.47826,"s25":87.27273,"s26":92.90323,"s27":99.31034,"s28":99.31034,"s29":81.12676,"s30":75.78947,"title":97.62712,"versus":87.27273};
 addEventListener("pointerdown",()=>{ if(soundOn) try{ audio(); }catch(e){} });

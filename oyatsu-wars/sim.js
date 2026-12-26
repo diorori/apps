@@ -1,6 +1,6 @@
 "use strict";
 /* ---------- battle rules. Only the host (or the solo player) runs this. ----------
-   side 1 starts at the right end and walks left; side 0 starts at the left. In the story, side 0 is the germs. */
+   side 1 starts at the right end and walks left; side 0 starts at the left. In the story, side 0 is the monsters. */
 const FIELD=1200, BASE_X=[70,FIELD-70], MAX_LV=30, MAX_PLUS=20, CANNON_TIME=45, UNIT_CAP=40;
 const levelMult=(lv,plus)=>1+.12*(lv-1)+.06*plus;
 function charStats(i,lv=1,plus=0){
@@ -25,7 +25,7 @@ function newBattle(mode,stage,players,oni){
     const hp=Math.round(st.baseHp*coop*(oni?1.5:1));
     B.bases=[{hp,max:hp},{hp:Math.round((4000+220*stage)*(oni?1.8:1)),max:Math.round((4000+220*stage)*(oni?1.8:1))}];
     B.waves=st.waves.map(w=>({...w,next:w.at,every:w.every/(1+.4*(n-1))}));
-    B.mult=st.mult*(1+.12*(n-1))*(oni?1.45-Math.max(0,stage-23)*.065:1);
+    B.mult=st.mult*(1+.12*(n-1))*(oni?1.45-Math.max(0,stage-23)*.02:1);
   } else {
     /* versus: a side with fewer players earns faster */
     const count=s=>B.players.filter(p=>p.side===s).length, most=Math.max(count(0),count(1));

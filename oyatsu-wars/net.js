@@ -1,6 +1,6 @@
 "use strict";
 /* ---------- rooms (PeerJS, host runs the battle) and the game loop ---------- */
-const PREFIX="oyatsu-wars-v2-";
+const PREFIX="purupuru-v1-";
 const net={role:null,peer:null,code:"",conns:[],host:null,players:[],mode:"story",stage:0,myId:"me",msg:""};
 let B=null; /* the running battle, on the host or in solo play */
 let loop=null, lastT=0, acc=0, sinceSend=0;
@@ -28,14 +28,16 @@ function tick(){
   applySnap(s);
   if(B.over){ clearInterval(loop); }
 }
-function startSolo(stage){
+let starting=false;
+async function startSolo(stage){
+  if(starting) return; starting=true; try{ audio(); await preload("story",stage,myDeck()); } finally { starting=false; } if(net.role||B) return;
   const me={name:SV.name||"あなた",side:1,deck:myDeck()};
   begin("story",stage,[me]);
   const s=snapshot(B); view=null;
   enterBattleWith(s,0,me.deck);
 }
 function enterBattleWith(s,me,deck){
-  resetFx(); musicHurry=false; musicWorld=s.mode==="story"?STAGES[s.stage].world:5;
+  resetFx(); musicHurry=false;
   view={snap:s,me,deck,side:s.players[me].side,cam:null,follow:true,effects:[],shown:new Map(),baseAt:[],done:false,cards:[]};
   show("battle"); $("speed").classList.toggle("hide",!!net.role); speedLabel(); buildHud(); applySnap(s); $("follow").classList.add("sel");
 }
@@ -120,6 +122,7 @@ function joinRoom(code){
       if(m.t==="full") leaveRoom(m.playing?"その部屋は戦いの最中なのだ。終わってから入ってほしいのだ。":"この部屋は4人で満員なのだ。");
       else if(m.t==="you"){ net.myId=m.id; net.msg=""; clearTimeout(timer); refreshRoom(); }
       else if(m.t==="lobby"){ net.players=m.players; net.mode=m.mode; net.stage=m.stage; net.hard=m.hard; refreshRoom(); }
+      else if(m.t==="load"&&STAGES[m.stage]) loadPics(battlePics(m.mode==="versus"?"versus":"story",m.stage,myDeck()));
       else if(m.t==="start"){ const me=m.ids.indexOf(net.myId); if(me>=0) enterBattleWith(m.s,me,m.decks[me]); }
       else if(m.t==="snap") applySnap(m.s);
       else if(m.t==="menu"){ view=null; show("room"); c.send({t:"hello",name:SV.name,deck:myDeck()}); }
@@ -127,11 +130,13 @@ function joinRoom(code){
     c.on("close",()=>{ if(net.peer===p) leaveRoom("部屋との接続が切れたのだ。"); });
   });
 }
-function startRoomBattle(){
+async function startRoomBattle(){
+  if(starting) return;
   net.players=net.players.filter(p=>!p.left); net.players[0].deck=myDeck(); net.players[0].name=cleanName(SV.name,1);
   if(net.mode==="versus"&&(!net.players.some(p=>p.side===0)||!net.players.some(p=>p.side===1))){ net.msg="対戦は、赤組と青組の両方に1人以上必要なのだ。"; render(); return; }
-  net.msg="";
-  begin(net.mode,net.stage,net.players);
+  net.msg=""; const field=net.mode==="versus"?Math.random()*3|0:net.stage;
+  broadcast({t:"load",mode:net.mode,stage:field}); starting=true; try{ audio(); await preload(net.mode,field,myDeck()); } finally { starting=false; } if(net.role!=="host"||B) return;
+  begin(net.mode,field,net.players);
   const s=snapshot(B), ids=net.players.map(p=>p.id), decks=net.players.map(p=>p.deck);
   broadcast({t:"start",s,ids,decks});
   enterBattleWith(s,0,decks[0]);
@@ -169,7 +174,7 @@ function room(m){
 (()=>{
   const cv=$("field"); let drag=null;
   cv.addEventListener("pointerdown",e=>{ if(!view) return; drag={x:e.clientX,cam:view.cam||0}; view.follow=false; $("follow").classList.remove("sel"); cv.setPointerCapture(e.pointerId); });
-  cv.addEventListener("pointermove",e=>{ if(drag&&view){ const viewW=Math.max(560,Math.min(FIELD,cv.clientWidth/cv.clientHeight*380)); view.cam=drag.cam-(e.clientX-drag.x)*viewW/cv.clientWidth; } });
+  cv.addEventListener("pointermove",e=>{ if(drag&&view){ const viewW=Math.max(440,Math.min(FIELD,cv.clientWidth/cv.clientHeight*380)); view.cam=drag.cam-(e.clientX-drag.x)*viewW/cv.clientWidth; } });
   ["pointerup","pointercancel"].forEach(n=>cv.addEventListener(n,()=>drag=null));
   $("wallet").onclick=()=>sendCommand({c:"wallet"});
   $("cannon").onclick=()=>sendCommand({c:"cannon"});
