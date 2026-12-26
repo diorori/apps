@@ -13,7 +13,7 @@ function starPath(g,x,y,r,n=5,inner=.45,rot=-1.5708){ path(g,Array.from({length:
 function star(g,x,y,r,c){ starPath(g,x,y,r); g.fillStyle=c; g.fill(); }
 
 /* ---------- pictures: loaded when first needed ---------- */
-const VER="?v=6", pics={};
+const VER="?v=7", pics={};
 /* a loaded picture, or null while it is still on its way */
 function pic(name){
   let p=pics[name];

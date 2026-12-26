@@ -26,7 +26,9 @@ function home(m){
     big("💾","セーブデータ","書き出し・読み込み",()=>show("data")));
   const res=el("div",undefined,"row"); res.append(purse(),el("span","🏆 クリア "+SV.cleared.length+"/"+STAGES.length+(SV.oni.length?"　👹 "+SV.oni.length:""),"purse"));
   if(typeof BETA!=="undefined") m.append(el("p",BETA,"note"));
-  m.append(titleBanner(),res,list,
+  /* on a wide screen the title stands left and the menu right, so that nothing hides below the edge */
+  const box=el("div",undefined,"homebox"), left=el("div"), right=el("div"); left.append(titleBanner()); box.append(left,right); m.append(box);
+  right.append(res,list,
     row(btn("効果音 "+(soundOn?"ON":"OFF"),()=>{ soundOn=!soundOn; storeOpts(); render(); },soundOn?"sel":""),
       btn("音楽 "+(OPTS.music?"ON":"OFF"),()=>{ OPTS.music=!OPTS.music; storeOpts(); render(); },OPTS.music?"sel":""),
       btn("ゆれと光 "+(OPTS.calm?"ひかえめ":"ド派手"),()=>{ OPTS.calm=!OPTS.calm; storeOpts(); render(); },OPTS.calm?"":"sel")),
@@ -41,7 +43,7 @@ function stagePicker(current,onPick){
     grid.append(btn((SV.oni.includes(i)?"👹 ":SV.cleared.includes(i)?"⭐ ":"")+(i%6+1)+" "+STAGE_NAMES[i%6]+(s.boss!=null?" 👑":""),()=>onPick(i),i===current?"sel":"",i>max));
   });
   const mode=on=>()=>{ SV.hard=on; store(); if(net.role==="host") sendLobby(); render(); };
-  box.append(worldThumb(worldTab),row(btn("ふつう",mode(false),SV.hard?"":"sel"),btn("👹 鬼モード（敵がかなり強い・ごほうび2倍）",mode(true),SV.hard?"sel red":"")),el("p",WORLDS[worldTab].intro,"note"),grid); return box;
+  const two=el("div",undefined,"two"), left=el("div"), right=el("div"); left.append(worldThumb(worldTab),el("p",WORLDS[worldTab].intro,"note")); right.append(row(btn("ふつう",mode(false),SV.hard?"":"sel"),btn("👹 鬼モード（敵がかなり強い・ごほうび2倍）",mode(true),SV.hard?"sel red":"")),grid); two.append(left,right); box.append(two); return box;
 }
 function story(m){
   m.append(header("ストーリー"),stagePicker(-1,i=>startSolo(i)),el("p","はじめての人は、まず「ガチャ」で仲間を増やすのがおすすめなのだ。","note"));
