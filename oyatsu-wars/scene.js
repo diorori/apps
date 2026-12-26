@@ -93,14 +93,13 @@ function drawCastle(g,x,t,kind,ratio,now){
 function titleBanner(){
   const cv=document.createElement("canvas"), W=720, H=270, d=2; cv.width=W*d; cv.height=H*d; cv.className="banner";
   const g=cv.getContext("2d"); g.scale(d,d);
-  const hero=i=>[CHARS[i][2],CHARS[i][3],CHARS[i][4],false], foe=i=>[FOES[i][1],FOES[i][2],"",true];
   const draw=now=>{
     const sky=g.createLinearGradient(0,0,0,H); sky.addColorStop(0,"#8fd0ff"); sky.addColorStop(1,"#ffe9c8"); g.fillStyle=sky; g.fillRect(0,0,W,H);
     const v={w:5,cam:0,vw:W,top:H-48,h:H,now};
     drawBackdrop(g,v); drawGround(g,v); drawCastle(g,W-70,v.top,"mine",1,now); drawCastle(g,70,v.top,"germ",1,now);
-    const put=(x,y,s,a,flip,k)=>{ const hop=Math.abs(Math.sin(now/260+k*1.3))*7; g.fillStyle="#00000030"; g.beginPath(); g.ellipse(x,y+1,34*s,7*s,0,0,7); g.fill(); g.save(); g.translate(x,y-hop); g.scale(flip?-s:s,s); drawCreature(g,a[0],a[1],a[2],a[3]); g.restore(); };
-    [[150,0,.7,8],[205,8,.8,2],[262,-2,.95,0]].forEach(([x,dy,s,i],k)=>put(x,v.top+8+dy,s,foe(i),true,k));
-    [[590,-6,.75,21],[548,10,.8,0],[500,-4,.85,4],[452,12,.95,48],[398,2,1.15,3]].forEach(([x,dy,s,i],k)=>put(x,v.top+6+dy,s,hero(i),false,k+3));
+    const shadow=(x,y,s)=>{ g.fillStyle="#00000030"; g.beginPath(); g.ellipse(x,y+1,38*s,8*s,0,0,7); g.fill(); };
+    [[150,0,.72,0],[212,9,.8,9],[268,-2,.92,2]].forEach(([x,dy,s,i],k)=>{ const y=v.top+8+dy, F=FOES[i]; shadow(x,y,s); g.save(); g.translate(x,y); g.scale(-s,s); drawFoe(g,F[1],F[2],{t:now+k*300}); g.restore(); });
+    [[590,-6,.75,21],[548,10,.8,0],[500,-4,.85,4],[450,12,.95,48],[392,2,1.15,3]].forEach(([x,dy,s,i],k)=>{ const y=v.top+6+dy, c=CHARS[i], hop=Math.abs(Math.sin(now/260+k*1.3)); shadow(x,y,s); g.save(); g.translate(x,y-hop*9); g.scale(s*(1.08-hop*.14),s*(.92+hop*.14)); drawSlime(g,c[2],c[3],c[4],{inside:c[7],t:now+k*200}); g.restore(); });
     g.textAlign="center"; g.font="900 62px system-ui,sans-serif"; g.lineJoin="round";
     const y=82+Math.sin(now/500)*3;
     g.strokeStyle="#3a2a2a"; g.lineWidth=14; g.strokeText("おやつ大合戦",W/2,y); g.strokeStyle="#fff"; g.lineWidth=7; g.strokeText("おやつ大合戦",W/2,y);
@@ -116,6 +115,6 @@ function worldThumb(w){
   const cv=document.createElement("canvas"), W=480, H=130; cv.width=W; cv.height=H; cv.className="thumb";
   const g=cv.getContext("2d"), bg=WORLDS[w].bg, gr=g.createLinearGradient(0,0,0,H); gr.addColorStop(0,bg[0]); gr.addColorStop(1,bg[1]); g.fillStyle=gr; g.fillRect(0,0,W,H);
   g.save(); g.translate(0,H-22-260*.6); g.scale(.6,.6); const v={w,cam:0,vw:W/.6,top:260,h:300,now:1500}; drawBackdrop(g,v); drawGround(g,v); g.restore();
-  const f=FOES[WORLDS[w].boss]; g.save(); g.translate(W-70,H-10); g.scale(-.82,.82); drawCreature(g,f[1],f[2],"",true); g.restore();
+  const f=FOES[WORLDS[w].boss]; g.save(); g.translate(W-76,H-10); g.scale(-.74,.74); drawFoe(g,f[1],f[2],{t:0,moving:false}); g.restore();
   return cv;
 }

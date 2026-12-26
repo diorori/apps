@@ -22,9 +22,11 @@ function home(m){
     btn("みんなで遊ぶ（協力・対戦）",()=>show("room"),"big"),
     btn("編成（"+SV.deck.length+"/8）",()=>show("deck"),"big"),
     btn("育成",()=>show("train"),"big"),btn("ガチャ",()=>show("gacha"),"big"),btn("セーブデータ",()=>show("data"),"big"),
-    btn("音："+(soundOn?"ON":"OFF"),()=>{ soundOn=!soundOn; render(); }));
+    row(btn("効果音："+(soundOn?"ON":"OFF"),()=>{ soundOn=!soundOn; storeOpts(); render(); }),
+      btn("音楽："+(OPTS.music?"ON":"OFF"),()=>{ OPTS.music=!OPTS.music; storeOpts(); render(); }),
+      btn("ゆれと光："+(OPTS.calm?"ひかえめ":"ド派手"),()=>{ OPTS.calm=!OPTS.calm; storeOpts(); render(); })));
   m.append(titleBanner(),el("div","💰コイン "+SV.coins+"　⭐星あめ "+SV.candy+"　クリア "+SV.cleared.length+"/"+STAGES.length),list,
-    el("p","おやつ軍団を出撃させて、ばいきん軍団のお城をこわすのだ！","note"));
+    el("p","おやつスライムを出撃させて、魔物軍団のお城をこわすのだ！","note"));
 }
 /* stage picker used by both solo story and the host of a room */
 function stagePicker(current,onPick){
@@ -32,9 +34,10 @@ function stagePicker(current,onPick){
   box.append(row(...WORLDS.map((w,i)=>btn(w.n,()=>{ worldTab=i; render(); },i===worldTab?"sel":"",i*6>max))));
   const grid=el("div",undefined,"stages");
   STAGES.forEach((s,i)=>{ if(s.world!==worldTab) return;
-    grid.append(btn((SV.cleared.includes(i)?"✅ ":"")+(i%6+1)+" "+STAGE_NAMES[i%6]+(s.boss!=null?"（ボス）":""),()=>onPick(i),i===current?"sel":"",i>max));
+    grid.append(btn((SV.oni.includes(i)?"👹 ":SV.cleared.includes(i)?"✅ ":"")+(i%6+1)+" "+STAGE_NAMES[i%6]+(s.boss!=null?"（ボス）":""),()=>onPick(i),i===current?"sel":"",i>max));
   });
-  box.append(worldThumb(worldTab),el("p",WORLDS[worldTab].intro,"note"),grid); return box;
+  const mode=on=>()=>{ SV.hard=on; store(); if(net.role==="host") sendLobby(); render(); };
+  box.append(row(btn("ふつう",mode(false),SV.hard?"":"sel"),btn("👹 鬼モード（敵がかなり強い・ごほうび2倍）",mode(true),SV.hard?"sel red":"")),worldThumb(worldTab),el("p",WORLDS[worldTab].intro,"note"),grid); return box;
 }
 function story(m){
   m.append(header("ストーリー"),stagePicker(-1,i=>startSolo(i)),el("p","はじめての人は、まず「ガチャ」で仲間を増やすのがおすすめなのだ。","note"));
@@ -53,6 +56,11 @@ function deck(m){
     b.onclick=()=>{ if(SV.deck.length<8){ SV.deck.push(i); store(); render(); } }; all.append(b);
   });
   m.append(el("h3","出撃メンバー "+SV.deck.length+"/8（押すと外す）"),chosen,el("h3","控え（押すと加える）"),all,row(btn("安い順に並べる",()=>{ SV.deck.sort((a,b)=>charStats(a).cost-charStats(b).cost); store(); render(); })));
+}
+function foeIcon(i,size){
+  const f=FOES[i], cv=document.createElement("canvas"), d=2, big=f[9]>1.5; cv.width=cv.height=size*d; cv.style.width=cv.style.height=size+"px";
+  const g=cv.getContext("2d"), k=size*d/(big?180:140); g.scale(k,k); g.translate(big?90:70,big?152:122); drawFoe(g,f[1],f[2],{t:300,moving:false});
+  return cv;
 }
 function statBars(s){
   const box=el("div",undefined,"stats");
@@ -88,7 +96,16 @@ function train(m){
     const b=o?charCard(i,48,"Lv"+o.lv+(o.plus?"+"+o.plus:""),picked===i?"sel":""):el("button","？","chara locked");
     b.onclick=()=>{ picked=i; render(); $("menu").scrollTop=0; scrollTo(0,0); }; grid.append(b);
   });
-  m.append(info,row(btn("全部",()=>{ rarityTab=-1; render(); },rarityTab<0?"sel":""),...RARITY.map((r,i)=>btn(r.n,()=>{ rarityTab=i; render(); },rarityTab===i?"sel":""))),grid);
+  const zoo=el("div",undefined,"grid");
+  FOES.forEach((f,i)=>{
+    /* a monster is listed once a stage where it appears has been reached */
+    const seen=STAGES.some((st,n)=>n<=openStage()&&(st.boss===i||st.waves.some(w=>w.e===i)));
+    const card=el("div",undefined,"chara foe");
+    if(seen) card.append(foeIcon(i,64),el("small",f[0]),el("small",(f[1]==="boar"||f[1]==="nutcracker"||f[1]==="wolf"||f[1]==="polar"||f[1]==="puppeteer"?"ボス　":"")+(f[5]>150?"遠距離":f[11]?"範囲":f[7]>80?"はやい":"近接")));
+    else card.append(el("b","？"),el("small","まだ会っていない"));
+    zoo.append(card);
+  });
+  m.append(info,row(btn("全部",()=>{ rarityTab=-1; render(); },rarityTab<0?"sel":""),...RARITY.map((r,i)=>btn(r.n,()=>{ rarityTab=i; render(); },rarityTab===i?"sel":""))),grid,el("h3","敵図鑑"),zoo);
 }
 const RATES=[40,38,17,5];
 const COST={1:30,10:270,100:2500};
@@ -115,11 +132,11 @@ function summon(n){
   const best=Math.max(...pulled.map(p=>CHARS[p.i][1]));
   const stage=el("div",undefined,"gstage"), cap=el("div",undefined,"capsule c"+best), skip=el("div","画面を押すと早送りなのだ","note");
   stage.append(cap,skip); document.body.append(stage);
-  [0,.18,.36,.54,.72].forEach((t,i)=>beep(220+i*70,.1,"square",.06,t));
+  [0,180,360,540,720,900].forEach(t=>setTimeout(()=>sfx("roll"),t));
   let opened=false;
   const reveal=()=>{
     if(opened||!stage.isConnected) return; opened=true; stage.textContent=""; stage.classList.add("open","b"+best);
-    [523,659,784,1047,1319,1568].slice(0,3+best).forEach((f,i)=>beep(f,.22,"square",.08,i*.09));
+    sfx("reveal"); if(best===3) setTimeout(()=>sfx("win"),250);
     const grid=el("div",undefined,"gcards"+(n===1?" one":n===100?" many":""));
     const list=n===100?pulled.slice().sort((a,b)=>CHARS[b.i][1]-CHARS[a.i][1]||(b.tag==="NEW!")-(a.tag==="NEW!")):pulled;
     list.forEach((p,k)=>{ const r=CHARS[p.i][1], b=charCard(p.i,n===1?150:n===100?44:64,RARITY[r].n+" "+p.tag,"pop"+(p.tag==="NEW!"?" new":"")); b.style.animationDelay=Math.min(k*(n===100?.012:.1),1.4)+"s"; grid.append(b); });

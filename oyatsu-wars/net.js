@@ -1,6 +1,6 @@
 "use strict";
 /* ---------- rooms (PeerJS, host runs the battle) and the game loop ---------- */
-const PREFIX="oyatsu-wars-v1-";
+const PREFIX="oyatsu-wars-v2-";
 const net={role:null,peer:null,code:"",conns:[],host:null,players:[],mode:"story",stage:0,myId:"me",msg:""};
 let B=null; /* the running battle, on the host or in solo play */
 let loop=null, lastT=0, acc=0, sinceSend=0;
@@ -15,11 +15,11 @@ const broadcast=m=>net.conns.forEach(c=>{ if(c.open) c.send(m); });
 
 /* ----- battle running ----- */
 function begin(mode,stage,players){
-  B=newBattle(mode,stage,players); lastT=performance.now(); acc=0; sinceSend=0;
+  B=newBattle(mode,stage,players,SV.hard); lastT=performance.now(); acc=0; sinceSend=0;
   clearInterval(loop); loop=setInterval(tick,50);
 }
 function tick(){
-  const now=performance.now(); acc+=Math.min(3,(now-lastT)/1000); lastT=now;
+  const now=performance.now(); acc+=Math.min(3,(now-lastT)/1000)*(!net.role&&OPTS.fast?2:1); lastT=now;
   let ran=false; while(B&&acc>=.05){ step(B,.05); acc-=.05; sinceSend+=.05; ran=true; }
   if(!B||!ran||(sinceSend<.1&&!B.over)) return;
   sinceSend=0;
@@ -35,13 +35,15 @@ function startSolo(stage){
   enterBattleWith(s,0,me.deck);
 }
 function enterBattleWith(s,me,deck){
-  view={snap:s,me,deck,side:s.players[me].side,cam:null,follow:true,effects:[],shown:new Map(),done:false,cards:[]};
-  show("battle"); buildHud(); applySnap(s); $("follow").classList.add("sel");
+  resetFx(); musicHurry=false; musicWorld=s.mode==="story"?STAGES[s.stage].world:5;
+  view={snap:s,me,deck,side:s.players[me].side,cam:null,follow:true,effects:[],shown:new Map(),baseAt:[],done:false,cards:[]};
+  show("battle"); $("speed").classList.toggle("hide",!!net.role); speedLabel(); buildHud(); applySnap(s); $("follow").classList.add("sel");
 }
+function speedLabel(){ $("speed").textContent=OPTS.fast?"▶▶ 2倍":"▶ 1倍"; $("speed").classList.toggle("sel",OPTS.fast); }
 function sendCommand(cmd){
   if(!view||view.done) return;
   if(net.role==="guest"){ if(net.host&&net.host.open) net.host.send({t:"cmd",cmd}); }
-  else if(B){ if(command(B,view.me,cmd)) beep(cmd.c==="spawn"?520:760,.07); }
+  else if(B){ if(command(B,view.me,cmd)) sfx(cmd.c==="spawn"?"boing":cmd.c==="wallet"?"coin":"tap"); }
 }
 function endBattle(){
   clearInterval(loop); B=null; view=null;
@@ -55,7 +57,7 @@ function giveUp(){
 
 /* ----- rooms ----- */
 function sendLobby(){
-  broadcast({t:"lobby",players:net.players.map(p=>({id:p.id,name:p.name,side:p.side,count:p.deck.length})),mode:net.mode,stage:net.stage});
+  broadcast({t:"lobby",players:net.players.map(p=>({id:p.id,name:p.name,side:p.side,count:p.deck.length})),mode:net.mode,stage:net.stage,hard:SV.hard});
 }
 function refreshRoom(){ if(screenName==="room") render(); }
 function leaveRoom(msg){
@@ -117,7 +119,7 @@ function joinRoom(code){
       if(net.peer!==p||!m) return;
       if(m.t==="full") leaveRoom(m.playing?"その部屋は戦いの最中なのだ。終わってから入ってほしいのだ。":"この部屋は4人で満員なのだ。");
       else if(m.t==="you"){ net.myId=m.id; net.msg=""; clearTimeout(timer); refreshRoom(); }
-      else if(m.t==="lobby"){ net.players=m.players; net.mode=m.mode; net.stage=m.stage; refreshRoom(); }
+      else if(m.t==="lobby"){ net.players=m.players; net.mode=m.mode; net.stage=m.stage; net.hard=m.hard; refreshRoom(); }
       else if(m.t==="start"){ const me=m.ids.indexOf(net.myId); if(me>=0) enterBattleWith(m.s,me,m.decks[me]); }
       else if(m.t==="snap") applySnap(m.s);
       else if(m.t==="menu"){ view=null; show("room"); c.send({t:"hello",name:SV.name,deck:myDeck()}); }
@@ -157,7 +159,7 @@ function room(m){
   m.append(list,row(btn("協力ストーリー",()=>{ net.mode="story"; sendLobby(); render(); },net.mode==="story"?"sel":"",!isHost),btn("対戦",()=>{ net.mode="versus"; sendLobby(); render(); },net.mode==="versus"?"sel":"",!isHost)));
   if(net.mode==="story"){
     if(isHost) m.append(stagePicker(net.stage,i=>{ net.stage=i; sendLobby(); render(); }),el("div","えらんだステージ："+STAGES[net.stage].name));
-    else m.append(el("div","ステージ："+STAGES[net.stage].name+"（部屋の主が選ぶのだ）"));
+    else m.append(el("div","ステージ："+(net.hard?"👹鬼 ":"")+STAGES[net.stage].name+"（部屋の主が選ぶのだ）"));
   } else m.append(el("p","組を分けて、相手のお城をこわしたら勝ちなのだ。人数が少ない組は、お金が早くたまるのだ。","note"));
   if(isHost) m.append(row(btn("はじめる",startRoomBattle,"main big")));
   else m.append(el("p","部屋の主がはじめるのを待つのだ…"));
@@ -173,6 +175,7 @@ function room(m){
   $("cannon").onclick=()=>sendCommand({c:"cannon"});
   $("follow").onclick=()=>{ if(view){ view.follow=!view.follow; $("follow").classList.toggle("sel",view.follow); } };
   $("quit").onclick=giveUp;
+  $("speed").onclick=()=>{ OPTS.fast=!OPTS.fast; storeOpts(); speedLabel(); sfx("tap"); };
   addEventListener("keydown",e=>{
     if(screenName!=="battle"||!view) return;
     const k="12345678".indexOf(e.key);
