@@ -90,6 +90,7 @@ function applySnap(s){
       setTimeout(()=>{ if(view){ kick(22); punch=1; flash={c:"255,250,220",a:.9,life:.45,at:performance.now()}; } },420); }
     else if(t==="boss"){ view.effects.push({t,at:now}); sfx("boss"); setTimeout(()=>sfx("roar"),700); kick(12); punch=1; const x=sx(BASE_X[a]); for(let i=0;i<4;i++) ring(x,-30,"#ff3060",200+i*70,.7,14,i*.12); addPart({t:"pillar",x,y:6,color:"#ff3060",size:80,life:1.2}); dust(x,0,14,2.2); musicHurry=true; }
     else if(t==="rage"){ sfx("boss"); kick(12); words(sx(BASE_X[a]),-230,"敵の反撃だ！","#ff5d6e",38,1.6); ring(sx(BASE_X[a]),0,"#ff3060",280,.6,18); addPart({t:"pillar",x:sx(BASE_X[a]),y:6,color:"#ff3060",size:70,life:.8}); dust(sx(BASE_X[a]),0,10,2); punch=.8; }
+    else if(t==="area"){ view.effects.push({t,at:now}); sfx("charge"); kick(5); ring(sx(BASE_X[a]),0,"#ff9a30",240,.6,14); addPart({t:"pillar",x:sx(BASE_X[a]),y:6,color:"#ff9a30",size:60,life:.9}); }
     else if(t==="tele"){ view.effects.push({t,from:a,to:b,at:now+0}); sfx("charge"); words(sx(a),-200,SKILL_NAMES[FOES[-1-c][1]]+"の構え！","#ff8a4a",26,1.3); }
     else if(t==="special"){ const x0=sx(a), x1=sx(b), F=FOES[-1-c], K=attackOf(c), col=K.color, dir=x1>x0?1:-1;
       for(let i=0;i<7;i++){ const x=x0+(x1-x0)*(i+.5)/7, wait=i*.055; impact(x,-20,col,2,wait); ring(x,0,ELEM[K.el].h,96,.4,11,wait); elementHit(K.el,col,x,-20,1.4,1,wait); burst(x,-4,"#7a5a40",6,1.6,"rock",wait); dust(x,0,3,1.5,wait); addPart({t:"pillar",x,y:6,color:col,size:40,life:.5,delay:wait}); crack(x,4,70,"#140c10",wait);
@@ -216,7 +217,7 @@ function renderBattle(){
   [...s.units].sort((a,b)=>(a[0]%5)-(b[0]%5)||(a[6]-b[6])).forEach(u=>drawUnit(g,u,now,ground,s));
   [...view.shown.keys()].forEach(id=>{ if(!seen.has(id)) view.shown.delete(id); });
   drawFx(g,ground);
-  view.effects=view.effects.filter(e=>now-e.at<(e.t==="boss"?2200:e.t==="tele"?1600:700));
+  view.effects=view.effects.filter(e=>now-e.at<(e.t==="boss"?2200:e.t==="area"?3000:e.t==="tele"?1600:700));
   view.effects.forEach(e=>{
     const age=(now-e.at)/700; if(age<0||e.t!=="cannon") return;
     const from=sx(BASE_X[e.side]), to=sx(BASE_X[1-e.side]), end=from+(to-from)*Math.min(1,age*3.4), f=Math.max(0,1-age), y0=ground-112, y1=ground-30; g.save(); g.globalCompositeOperation="lighter"; g.lineCap="round";
@@ -233,6 +234,9 @@ function renderBattle(){
   bosses.forEach((u,i)=>{ const v=view.shown.get(u[0]), F=FOES[-1-u[1]], w=Math.min(460,W*.6), x=(W-w)/2, y=22+i*34; gauge(g,x,y,w,11,v?v.hp/100:u[4]/100,"#ff9a70","#d8103c"); g.textAlign="center"; label(g,"👑 "+F[0],W/2,y-3,14,"#ffe9a0",4.5); });
   if(combo.n>=2&&now-combo.at<2200){ const age=(now-combo.at)/1000, pop=1+Math.max(0,.45-age*2.6), hot=combo.n>=10?"#ff4a8a":combo.n>=5?"#ff9a1e":"#ffd93a"; g.save(); g.globalAlpha=Math.min(1,(2.2-age)*2); g.translate(16,46); g.rotate(-.05); g.scale(pop,pop); g.textAlign="left"; const sz=Math.min(50,28+combo.n); g.font="italic 900 "+sz+"px 'Arial Black',system-ui,sans-serif"; g.lineJoin="round"; g.lineWidth=9; g.strokeStyle="#1a0a28"; g.strokeText(combo.n,0,0); const wN=g.measureText(combo.n).width, gr=g.createLinearGradient(0,-sz*.8,0,4); gr.addColorStop(0,"#fff"); gr.addColorStop(.6,hot); g.fillStyle=gr; g.fillText(combo.n,0,0); g.font="italic 900 "+sz*.5+"px 'Arial Black',system-ui,sans-serif"; g.lineWidth=6; g.strokeText("COMBO",wN+6,0); g.fillStyle=hot; g.fillText("COMBO",wN+6,0); g.restore(); }
   if(view.cutin) drawCutin(g,W,H,now);
+  /* co-op: monsters whose attacks hit everybody nearby have joined */
+  view.effects.forEach(e=>{ if(e.t!=="area") return; const age=(now-e.at)/3000, open=Math.max(0,Math.min(1,age*9,(1-age)*9)), y=H*.24, h=Math.min(66,H*.2)*open, gr=g.createLinearGradient(0,0,W,0); ["#3a1a0000","#7a3408e8","#7a3408e8","#3a1a0000"].forEach((c,i)=>gr.addColorStop([0,.2,.8,1][i],c)); g.fillStyle=gr; g.fillRect(0,y-h/2,W,h);
+    g.save(); g.beginPath(); g.rect(0,y-h/2,W,h); g.clip(); g.textAlign="center"; const sz=Math.min(25,W/16,h*.42); label(g,"💥 範囲攻撃の敵が来たのだ！",W/2,y-h*.02,sz,"#ffe06a",5,"#5a1c00"); label(g,"かべ役をふやして、遠くから倒すのだ",W/2,y+h*.34,Math.min(15,sz*.62),"#fff",3.5,"#5a1c00"); g.restore(); });
   view.effects.forEach(e=>{ if(e.t!=="boss") return; const age=(now-e.at)/2200, open=Math.min(1,age*7,(1-age)*7), y=H*.40, h=Math.min(92,H*.27)*Math.max(0,open), pulse=.5+.5*Math.sin(now/80);
     g.fillStyle="rgba(180,0,30,"+(.10+.14*pulse)*open+")"; g.fillRect(0,0,W,H); const gr=g.createLinearGradient(0,y-h/2,0,y+h/2); gr.addColorStop(0,"#2a0008f0"); gr.addColorStop(.5,"#7a0018f0"); gr.addColorStop(1,"#2a0008f0"); g.fillStyle=gr; g.fillRect(0,y-h/2,W,h);
     g.save(); g.beginPath(); g.rect(0,y-h/2,W,h); g.clip(); g.fillStyle="#ffc400"; for(let x=-40-(now*.09)%36;x<W+40;x+=36) [y-h/2,y+h/2-9].forEach(q=>{ path(g,[[x,q],[x+18,q],[x+9,q+9],[x-9,q+9]]); g.fill(); });
@@ -272,7 +276,7 @@ function showResult(s){
     r.append(btn(net.role==="host"?"部屋にもどる":"ホームへ",()=>endBattle(),solo?"big":"main"));
   }
   const party=el("div",undefined,"logo party"); view.deck.slice(0,5).forEach((d,i)=>{ const c=charIcon(d.i,64,win?null:["sob","sob","dizzy","sob","blank"][i]); c.style.animationDelay=i*.12+"s"; if(!win) c.style.filter="saturate(.7)"; party.append(c); });
-  const stars=el("div",undefined,"stars"), rank=win?(s.t<110?3:s.t<180?2:1):0;
+  const stars=el("div",undefined,"stars"), fast=s.mode==="story"&&s.players.length>1?[190,270]:[110,180], rank=win?(s.t<fast[0]?3:s.t<fast[1]?2:1):0; /* co-op battles take longer */
   if(win) for(let i=0;i<3;i++){ const st_=el("span","★",i<rank?"on":""); st_.style.animationDelay=.25+i*.28+"s"; stars.append(st_); if(i<rank) setTimeout(()=>sfx("star"),300+i*280); }
   const stats=el("div",(s.kills?"たおした数 "+s.kills[view.side]+"　":"")+"タイム "+Math.floor(s.t/60)+"分"+String(Math.floor(s.t%60)).padStart(2,"0")+"秒","gsum");
   box_.append(h,stars,party,stats,lines,r);

@@ -74,7 +74,7 @@ function tellRoom(again){
 }
 /* When only the players changed, only their lines are drawn anew: the buttons stay in place while somebody is pressing them */
 let roomKey="";
-const roomState=()=>JSON.stringify([net.role,net.code,net.mode,net.stage,net.hard,net.msg,SV.hard]);
+const roomState=()=>JSON.stringify([net.players.length>1,net.role,net.code,net.mode,net.stage,net.hard,net.msg,SV.hard]);
 function refreshRoom(){
   if(screenName!=="room") return;
   const list=$("mates"); if(list&&roomKey===roomState()) fillMates(list); else render();
@@ -132,7 +132,7 @@ function hostRoom(){
       if(net.peer!==p||!net.conns.includes(c)) return;
       net.conns=net.conns.filter(x=>x!==c);
       /* during a battle the seat stays, so that the order of players does not change */
-      if(B) net.players.find(x=>x.id===c.peer).left=true;
+      if(B){ const i=net.players.findIndex(x=>x.id===c.peer); net.players[i].left=true; playerLeft(B,i); }
       else net.players=net.players.filter(x=>x.id!==c.peer);
       sendLobby(); refreshRoom();
     };
@@ -193,11 +193,12 @@ function room(m){
     row(btn("招待リンクをコピー",()=>{ const url=location.href.split("#")[0]+"#"+net.code; const done=t=>{ net.msg=t; render(); }; if(navigator.clipboard) navigator.clipboard.writeText(url).then(()=>done("コピーしたのだ。"),()=>done(url)); else done(url); }),btn("部屋を出る",()=>leaveRoom())),
     el("div",net.msg,"warn"));
   const list=el("div",undefined,"panel"); list.id="mates"; fillMates(list); roomKey=roomState();
-  m.append(list,row(btn("🛡️ 編成",()=>show("deck")),btn("📖 育成",()=>show("train")),btn("✨ ガチャ",()=>show("gacha"))),el("p","ここで編成や育成を変えると、次の戦いからすぐ使えるのだ。","note"),
+  m.append(list,row(btn("🛡️ 編成",()=>show("deck")),btn("📖 育成",()=>show("train")),btn("✨ ガチャ",()=>show("gacha"))),el("p",Object.keys(SV.owned).length<=STARTERS.length&&SV.candy>=COST[10]?"はじめての人は、まず「ガチャ」で仲間を増やすのがおすすめなのだ。":"ここで編成や育成を変えると、次の戦いからすぐ使えるのだ。","note"),
     row(btn("協力ストーリー",()=>{ net.mode="story"; sendLobby(); render(); },net.mode==="story"?"sel":"",!isHost),btn("対戦",()=>{ net.mode="versus"; sendLobby(); render(); },net.mode==="versus"?"sel":"",!isHost)));
   if(net.mode==="story"){
     if(isHost) m.append(stagePicker(net.stage,i=>{ net.stage=i; sendLobby(); render(); }),el("div","えらんだステージ："+STAGES[net.stage].name));
     else m.append(el("div","ステージ："+(net.hard?"👹鬼 ":"")+STAGES[net.stage].name+"（部屋の主が選ぶのだ）"));
+    if(net.players.length>1) m.append(el("p","人数が多いほど、敵も手ごわくなるのだ。途中から、範囲攻撃をしてくる敵も来るのだ！","note"));
   } else m.append(el("p","組を分けて、相手のお城をこわしたら勝ちなのだ。人数が少ない組は、お金が早くたまるのだ。","note"));
   if(isHost) m.append(row(btn("はじめる",startRoomBattle,"main big")));
   else m.append(el("p","部屋の主がはじめるのを待つのだ…"));
