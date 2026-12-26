@@ -37,7 +37,7 @@ async function startSolo(stage){
   enterBattleWith(s,0,me.deck);
 }
 function enterBattleWith(s,me,deck){
-  resetFx(); musicHurry=false;
+  resetFx(); musicHurry=false; demoOn=false; document.querySelectorAll(".gstage").forEach(x=>x.remove()); /* a guest may be called to battle in the middle of a draw or a training demo */
   view={snap:s,me,deck,side:s.players[me].side,cam:null,follow:true,effects:[],shown:new Map(),baseAt:[],done:false,cards:[]};
   show("battle"); $("speed").classList.toggle("hide",!!net.role); speedLabel(); buildHud(); applySnap(s); $("follow").classList.add("sel");
 }
@@ -59,9 +59,44 @@ function giveUp(){
 
 /* ----- rooms ----- */
 function sendLobby(){
-  broadcast({t:"lobby",players:net.players.map(p=>({id:p.id,name:p.name,side:p.side,count:p.deck.length})),mode:net.mode,stage:net.stage,hard:SV.hard});
+  net.players.forEach((p,i)=>p.name=cleanName(p.own,i+1));
+  broadcast({t:"lobby",players:net.players.map(({id,name,side,deck,busy})=>({id,name,side,deck,busy})),mode:net.mode,stage:net.stage,hard:SV.hard});
 }
-function refreshRoom(){ if(screenName==="room") render(); }
+/* My name, party and levels as the room knows them. Every change of them ends in store(), every change of screen in show(), and both call this:
+   the next battle is always fought with what each player sees on the own screen. "again" sends it even when nothing changed. */
+let told="";
+function tellRoom(again){
+  if(!net.role) return;
+  const me={name:SV.name,deck:myDeck(),busy:screenName!=="room"&&screenName!=="battle"}, now=JSON.stringify(me);
+  if(now===told&&!again) return;
+  if(net.role==="host"){ told=now; Object.assign(net.players[0],{own:me.name,deck:me.deck,busy:me.busy}); sendLobby(); }
+  else if(net.host&&net.host.open){ told=now; net.host.send({t:"hello",...me}); }
+}
+/* When only the players changed, only their lines are drawn anew: the buttons stay in place while somebody is pressing them */
+let roomKey="";
+const roomState=()=>JSON.stringify([net.role,net.code,net.mode,net.stage,net.hard,net.msg,SV.hard]);
+function refreshRoom(){
+  if(screenName!=="room") return;
+  const list=$("mates"); if(list&&roomKey===roomState()) fillMates(list); else render();
+}
+function fillMates(list){
+  const me=net.players.find(p=>p.id===net.myId);
+  net.players.forEach((p,i)=>{
+    const secret=net.mode==="versus"&&!!me&&p.side!==me.side, key=JSON.stringify([p,net.mode,net.myId,secret]), old=list.children[i];
+    if(old&&old.dataset.key===key) return;
+    const line=mateLine(p,secret); line.dataset.key=key; if(old) old.replaceWith(line); else list.append(line);
+  });
+  while(list.children.length>net.players.length) list.lastChild.remove();
+}
+/* one player in the room, with the party that goes into the next battle. In versus the other side's party stays a secret */
+function mateLine(p,secret){
+  const line=el("div",undefined,"mate"), kids=[el("b",(p.name||"…")+(p.id===net.myId?"（自分）":"")+(p.left?"（切断）":""))], team=el("div",undefined,"team");
+  if(p.busy&&!p.left) kids.push(el("small","準備中…","busy"));
+  if(net.mode==="versus") kids.push(btn(p.side===1?"赤組":"青組",()=>{ p.side=1-p.side; sendLobby(); render(); },p.side===1?"red":"blue",net.role!=="host"));
+  if(secret) team.append(el("small","出撃メンバー "+p.deck.length+"匹（だれが来るかは、戦ってからのお楽しみなのだ）"));
+  else p.deck.forEach(d=>{ const c=el("span",undefined,"mini r"+CHARS[d.i][1]); c.title=CHARS[d.i][0]; c.append(charIcon(d.i,34),el("small","Lv"+d.lv+(d.plus?"+"+d.plus:""))); team.append(c); });
+  line.append(row(...kids),team); return line;
+}
 function leaveRoom(msg){
   const p=net.peer; net.peer=null; net.role=null; net.conns=[]; net.host=null; net.players=[]; net.code=""; net.myId="me"; net.msg=msg||"";
   if(p) p.destroy();
@@ -72,7 +107,7 @@ function hostRoom(){
   if(noLibrary()) return;
   const abc="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let code=""; for(let i=0;i<5;i++) code+=abc[Math.random()*abc.length|0];
   net.role="host"; net.code=code; net.myId="host"; net.msg="部屋を準備中なのだ…"; net.stage=openStage(); worldTab=STAGES[net.stage].world;
-  net.players=[{id:"host",name:cleanName(SV.name,1),side:1,deck:myDeck()}];
+  net.players=[{id:"host",side:1,deck:[]}]; tellRoom(true);
   const p=net.peer=new Peer(PREFIX+code); render();
   p.on("open",()=>{ if(net.peer!==p) return; net.msg=""; refreshRoom(); });
   p.on("error",e=>{ if(net.peer===p&&e.type!=="peer-unavailable") leaveRoom("通信エラーなのだ（"+e.type+"）"); });
@@ -87,7 +122,7 @@ function hostRoom(){
           const count=s=>net.players.filter(x=>x.side===s).length;
           pl={id:c.peer,side:count(0)<count(1)?0:count(1)<count(0)?1:0}; net.players.push(pl); net.conns.push(c); c.send({t:"you",id:c.peer});
         }
-        pl.name=cleanName(m.name,net.players.length); pl.deck=cleanDeck(m.deck);
+        pl.own=m.name; pl.deck=cleanDeck(m.deck); pl.busy=!!m.busy;
         sendLobby(); refreshRoom(); return;
       }
       const i=net.players.findIndex(x=>x.id===c.peer);
@@ -116,26 +151,29 @@ function joinRoom(code){
   p.on("open",()=>{
     if(net.peer!==p) return;
     const c=p.connect(PREFIX+code,{reliable:true}); net.host=c;
-    c.on("open",()=>c.send({t:"hello",name:SV.name,deck:myDeck()}));
+    c.on("open",()=>{ if(net.peer===p) tellRoom(true); });
     c.on("data",m=>{
       if(net.peer!==p||!m) return;
       if(m.t==="full") leaveRoom(m.playing?"その部屋は戦いの最中なのだ。終わってから入ってほしいのだ。":"この部屋は4人で満員なのだ。");
       else if(m.t==="you"){ net.myId=m.id; net.msg=""; clearTimeout(timer); refreshRoom(); }
-      else if(m.t==="lobby"){ net.players=m.players; net.mode=m.mode; net.stage=m.stage; net.hard=m.hard; refreshRoom(); }
-      else if(m.t==="load"&&STAGES[m.stage]) loadPics(battlePics(m.mode==="versus"?"versus":"story",m.stage,myDeck()));
+      else if(m.t==="lobby"){ net.players=m.players.map(q=>({...q,deck:cleanDeck(q.deck)})); net.mode=m.mode; net.stage=m.stage; net.hard=m.hard; refreshRoom(); }
+      else if(m.t==="load"&&STAGES[m.stage]){ tellRoom(); loadPics(battlePics(m.mode==="versus"?"versus":"story",m.stage,myDeck())); }
       else if(m.t==="start"){ const me=m.ids.indexOf(net.myId); if(me>=0) enterBattleWith(m.s,me,m.decks[me]); }
       else if(m.t==="snap") applySnap(m.s);
-      else if(m.t==="menu"){ view=null; show("room"); c.send({t:"hello",name:SV.name,deck:myDeck()}); }
+      else if(m.t==="menu"){ view=null; show("room"); tellRoom(true); }
     });
     c.on("close",()=>{ if(net.peer===p) leaveRoom("部屋との接続が切れたのだ。"); });
   });
 }
 async function startRoomBattle(){
   if(starting) return;
-  net.players=net.players.filter(p=>!p.left); net.players[0].deck=myDeck(); net.players[0].name=cleanName(SV.name,1);
+  net.players=net.players.filter(p=>!p.left); tellRoom(true);
   if(net.mode==="versus"&&(!net.players.some(p=>p.side===0)||!net.players.some(p=>p.side===1))){ net.msg="対戦は、赤組と青組の両方に1人以上必要なのだ。"; render(); return; }
+  const busy=net.players.filter(p=>p.busy).map(p=>p.name+"さん").join("、");
+  if(busy&&!confirm(busy+"が、編成や育成などの準備中です。このままはじめますか？")) return;
   net.msg=""; const field=net.mode==="versus"?Math.random()*3|0:net.stage;
-  broadcast({t:"load",mode:net.mode,stage:field}); starting=true; try{ audio(); await preload(net.mode,field,myDeck()); } finally { starting=false; } if(net.role!=="host"||B) return;
+  broadcast({t:"load",mode:net.mode,stage:field}); starting=true; /* the short wait lets a change arrive that a guest made a moment ago */
+  try{ audio(); await Promise.all([preload(net.mode,field,myDeck()),new Promise(r=>setTimeout(r,300))]); } finally { starting=false; } if(net.role!=="host"||B) return;
   begin(net.mode,field,net.players);
   const s=snapshot(B), ids=net.players.map(p=>p.id), decks=net.players.map(p=>p.deck);
   broadcast({t:"start",s,ids,decks});
@@ -147,21 +185,16 @@ function room(m){
   if(!net.role){
     const code=el("input"); code.maxLength=5; code.placeholder="部屋コード"; code.value=/^#[A-Za-z0-9]{5}$/.test(location.hash)?location.hash.slice(1).toUpperCase():"";
     m.append(row(name),row(btn("部屋を作る",hostRoom,"main big")),row(code,btn("部屋に入る",()=>joinRoom(code.value),"big")),el("div",net.msg,"warn"),
-      el("p","ストーリーを協力して進めたり、育てた仲間で対戦したりできるのだ。編成と育成は、部屋に入る前に済ませておくのだ。","note"));
+      el("p","ストーリーを協力して進めたり、育てた仲間で対戦したりできるのだ。編成や育成は、部屋に入ったあとでも変えられるのだ。","note"));
     return;
   }
   const isHost=net.role==="host";
   m.append(el("div","部屋コード"),el("div",net.code,"code"),
     row(btn("招待リンクをコピー",()=>{ const url=location.href.split("#")[0]+"#"+net.code; const done=t=>{ net.msg=t; render(); }; if(navigator.clipboard) navigator.clipboard.writeText(url).then(()=>done("コピーしたのだ。"),()=>done(url)); else done(url); }),btn("部屋を出る",()=>leaveRoom())),
     el("div",net.msg,"warn"));
-  const list=el("div",undefined,"panel");
-  net.players.forEach((p,i)=>{
-    const label=el("b",(p.name||"…")+(p.id===net.myId?"（自分）":"")+(p.left?"（切断）":""));
-    const kids=[label];
-    if(net.mode==="versus") kids.push(btn(p.side===1?"赤組":"青組",()=>{ p.side=1-p.side; sendLobby(); render(); },p.side===1?"red":"blue",!isHost));
-    list.append(row(...kids));
-  });
-  m.append(list,row(btn("協力ストーリー",()=>{ net.mode="story"; sendLobby(); render(); },net.mode==="story"?"sel":"",!isHost),btn("対戦",()=>{ net.mode="versus"; sendLobby(); render(); },net.mode==="versus"?"sel":"",!isHost)));
+  const list=el("div",undefined,"panel"); list.id="mates"; fillMates(list); roomKey=roomState();
+  m.append(list,row(btn("🛡️ 編成",()=>show("deck")),btn("📖 育成",()=>show("train")),btn("✨ ガチャ",()=>show("gacha"))),el("p","ここで編成や育成を変えると、次の戦いからすぐ使えるのだ。","note"),
+    row(btn("協力ストーリー",()=>{ net.mode="story"; sendLobby(); render(); },net.mode==="story"?"sel":"",!isHost),btn("対戦",()=>{ net.mode="versus"; sendLobby(); render(); },net.mode==="versus"?"sel":"",!isHost)));
   if(net.mode==="story"){
     if(isHost) m.append(stagePicker(net.stage,i=>{ net.stage=i; sendLobby(); render(); }),el("div","えらんだステージ："+STAGES[net.stage].name));
     else m.append(el("div","ステージ："+(net.hard?"👹鬼 ":"")+STAGES[net.stage].name+"（部屋の主が選ぶのだ）"));
@@ -190,5 +223,6 @@ function room(m){
   });
 })();
 (function frame(){ renderBattle(); requestAnimationFrame(frame); })();
-if(/^#[A-Za-z0-9]{5}$/.test(location.hash)) screenName="room";
-render();
+addEventListener("storage",e=>{ if(e.key===SAVE_KEY) takeOver(); });
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) takeOver(); });
+show(/^#[A-Za-z0-9]{5}$/.test(location.hash)?"room":"home");

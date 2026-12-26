@@ -23,7 +23,16 @@ function cleanSave(d){
   return s;
 }
 let SV=(()=>{ try{ return cleanSave(JSON.parse(localStorage.getItem(SAVE_KEY))); }catch(e){ return null; } })()||freshSave();
-function store(){ try{ localStorage.setItem(SAVE_KEY,JSON.stringify(SV)); }catch(e){} }
+const readSave=()=>{ try{ return localStorage.getItem(SAVE_KEY)||""; }catch(e){ return ""; } };
+let savedText=readSave(); /* the save as this tab last read or wrote it */
+function store(){ try{ localStorage.setItem(SAVE_KEY,JSON.stringify(SV)); }catch(e){} savedText=readSave(); tellRoom(); }
+/* the game can stand open in two tabs, since an invitation link opens a new one. What the other tab saved is taken over,
+   so that this one neither plays on with an old party nor writes over what was done there */
+function takeOver(){
+  const t=readSave(); if(!t||t===savedText) return; savedText=t;
+  let s=null; try{ s=cleanSave(JSON.parse(t)); }catch(e){}
+  if(s){ SV=s; tellRoom(); if(screenName!=="battle") render(); }
+}
 const myDeck=()=>SV.deck.map(i=>({i,lv:SV.owned[i].lv,plus:SV.owned[i].plus}));
 const openStage=()=>Math.min(STAGES.length-1,SV.cleared.length?Math.max(...SV.cleared)+1:0);
 

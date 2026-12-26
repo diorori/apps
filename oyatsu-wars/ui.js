@@ -1,16 +1,16 @@
 "use strict";
 /* ---------- screens ---------- */
-let screenName="home", worldTab=0, rarityTab=-1;
+let screenName="home", hub="home", worldTab=0, rarityTab=-1;
 function show(name){
-  screenName=name;
+  screenName=name; if(name==="home"||name==="room") hub=name; /* the other screens lead back to where one came from */
   $("menu").classList.toggle("hide",name==="battle"); $("battle").classList.toggle("hide",name!=="battle");
-  $("overlay").classList.add("hide");
+  $("overlay").classList.add("hide"); tellRoom();
   if(name!=="battle") render();
 }
 function purse(){ const d=el("span",undefined,"purse"); d.append(el("span","💰 "+SV.coins.toLocaleString()),el("span","💎 "+SV.candy.toLocaleString())); return d; }
 function header(title){
   const h=el("div",undefined,"head");
-  h.append(btn("◀ もどる",()=>show("home")),el("b",title),purse());
+  h.append(btn("◀ もどる",()=>show(net.role&&screenName!=="room"?hub:"home")),el("b",title),purse());
   return h;
 }
 function render(){
